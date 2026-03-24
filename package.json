@@ -5,13 +5,15 @@
   "private": true,
   "scripts": {
     "dev": "bun --watch src/index.ts",
-    "start": "bun src/index.ts"
+    "start": "bun src/index.ts",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "check": "oxlint --type-aware --type-check"
   },
   "devDependencies": {
-    "@types/bun": "latest"
-  },
-  "peerDependencies": {
-    "typescript": "^5"
+    "@types/bun": "latest",
+    "oxlint": "^1.57.0",
+    "oxlint-tsgolint": "^0.17.3"
   },
   "dependencies": {
     "evlog": "^2.10.0"
