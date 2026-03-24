@@ -1,114 +1,123 @@
-const LISTEN_PORT = Number(Bun.env.PROXY_PORT ?? 9642);
-const targetUrlValue = Bun.env.PROXY_TARGET_URL ?? Bun.env.TARGET_URL;
+import { createRequestLogger, initLogger, log } from "evlog";
+import { createFsDrain } from "evlog/fs";
+import {
+  LISTEN_PORT,
+  LOG_DIR,
+  LOG_RETENTION_DAYS,
+  PROXY_SLOW_REQUEST_MS,
+  UPSTREAM_TIMEOUT_MS,
+  targetOrigin,
+} from "./config";
+import {
+  buildDownstreamResponseHeaders,
+  buildUpstreamRequestHeaders,
+  buildUpstreamUrl,
+  canHaveBody,
+  createUpstreamSignal,
+  getRequestId,
+  shouldEmitProxyEvent,
+} from "./proxy";
 
-if (!targetUrlValue) {
-  throw new Error(
-    "Missing target URL. Set PROXY_TARGET_URL (or TARGET_URL), for example: http://localhost:3000",
-  );
-}
-
-const targetOrigin = new URL(targetUrlValue);
-
-const hopByHopRequestHeaders = new Set([
-  "connection",
-  "content-length",
-  "host",
-  "keep-alive",
-  "proxy-authenticate",
-  "proxy-authorization",
-  "te",
-  "trailer",
-  "transfer-encoding",
-  "upgrade",
-]);
-
-const hopByHopResponseHeaders = new Set([
-  "connection",
-  "keep-alive",
-  "proxy-authenticate",
-  "proxy-authorization",
-  "te",
-  "trailer",
-  "transfer-encoding",
-  "upgrade",
-]);
-
-function buildTargetUrl(requestUrl: URL) {
-  const url = new URL(requestUrl.pathname + requestUrl.search, targetOrigin);
-  return url;
-}
-
-function copyHeaders(
-  input: Headers,
-  excludedHeaders: Set<string>,
-  extraHeaders: Record<string, string> = {},
-) {
-  const headers = new Headers();
-
-  for (const [key, value] of input.entries()) {
-    if (excludedHeaders.has(key.toLowerCase())) {
-      continue;
-    }
-
-    headers.set(key, value);
-  }
-
-  for (const [key, value] of Object.entries(extraHeaders)) {
-    headers.set(key, value);
-  }
-
-  return headers;
-}
-
-function canHaveBody(method: string) {
-  return method !== "GET" && method !== "HEAD";
-}
+initLogger({
+  env: {
+    service: "motis-proxy",
+    environment: Bun.env.NODE_ENV ?? "development",
+  },
+  pretty: Bun.env.NODE_ENV !== "production",
+  drain: createFsDrain({
+    dir: LOG_DIR,
+    maxFiles: LOG_RETENTION_DAYS,
+    pretty: false,
+  }),
+});
 
 const server = Bun.serve({
   port: LISTEN_PORT,
-  async fetch(request) {
+  async fetch(request, server) {
+    const startedAt = performance.now();
     const incomingUrl = new URL(request.url);
-    const upstreamUrl = buildTargetUrl(incomingUrl);
+    const upstreamUrl = buildUpstreamUrl(incomingUrl, targetOrigin);
+    const requestId = getRequestId(request);
 
-    const requestHeaders = copyHeaders(request.headers, hopByHopRequestHeaders, {
-      host: targetOrigin.host,
-      "x-forwarded-for": request.headers.get("x-forwarded-for") ?? incomingUrl.hostname,
-      "x-forwarded-host": request.headers.get("host") ?? incomingUrl.host,
-      "x-forwarded-proto": incomingUrl.protocol.replace(":", ""),
-    });
-
-    const upstreamRequest = new Request(upstreamUrl, {
+    const logger = createRequestLogger({
       method: request.method,
-      headers: requestHeaders,
-      body: canHaveBody(request.method) ? request.body : undefined,
-      duplex: canHaveBody(request.method) ? "half" : undefined,
-      redirect: "manual",
+      path: incomingUrl.pathname,
+      requestId,
     });
 
-    const upstreamResponse = await fetch(upstreamRequest);
-    const responseHeaders = copyHeaders(
-      upstreamResponse.headers,
-      hopByHopResponseHeaders,
-    );
-
-    return new Response(upstreamResponse.body, {
-      status: upstreamResponse.status,
-      statusText: upstreamResponse.statusText,
-      headers: responseHeaders,
-    });
-  },
-  error(error) {
-    console.error("Proxy request failed", error);
-
-    return new Response("Bad Gateway", {
-      status: 502,
-      headers: {
-        "content-type": "text/plain; charset=utf-8",
+    logger.set({
+      proxy: {
+        upstream: upstreamUrl.origin,
+        upstreamUrl: upstreamUrl.toString(),
       },
     });
+
+    try {
+      const requestHeaders = buildUpstreamRequestHeaders({
+        request,
+        server,
+        incomingUrl,
+        requestId,
+        targetOrigin,
+      });
+
+      const upstreamResponse = await fetch(upstreamUrl.toString(), {
+        method: request.method,
+        headers: requestHeaders,
+        body: canHaveBody(request.method) ? request.body : undefined,
+        duplex: canHaveBody(request.method) ? "half" : undefined,
+        redirect: "manual",
+        decompress: false,
+        signal: createUpstreamSignal(request, UPSTREAM_TIMEOUT_MS),
+      });
+
+      const responseHeaders = buildDownstreamResponseHeaders(
+        upstreamResponse.headers,
+        requestId,
+      );
+
+      const durationMs = Math.round(performance.now() - startedAt);
+      logger.set({
+        status: upstreamResponse.status,
+        durationMs,
+      });
+
+      if (shouldEmitProxyEvent(upstreamResponse.status, durationMs, PROXY_SLOW_REQUEST_MS)) {
+        logger.emit();
+      }
+
+      return new Response(upstreamResponse.body, {
+        status: upstreamResponse.status,
+        statusText: upstreamResponse.statusText,
+        headers: responseHeaders,
+      });
+    } catch (error) {
+      const durationMs = Math.round(performance.now() - startedAt);
+      const proxyError = error instanceof Error ? error : new Error(String(error));
+
+      logger.error(proxyError, {
+        status: 502,
+        durationMs,
+      });
+      logger.emit();
+
+      return new Response("Bad Gateway", {
+        status: 502,
+        headers: {
+          "content-type": "text/plain; charset=utf-8",
+          "x-request-id": requestId,
+        },
+      });
+    }
   },
 });
 
-console.log(
-  `Simple proxy listening on http://localhost:${server.port} -> ${targetOrigin.origin}`,
-);
+log.info({
+  event: "proxy-started",
+  listenPort: server.port,
+  targetOrigin: targetOrigin.origin,
+  slowRequestThresholdMs: PROXY_SLOW_REQUEST_MS,
+  upstreamTimeoutMs: UPSTREAM_TIMEOUT_MS,
+  logDir: LOG_DIR,
+  retentionDays: LOG_RETENTION_DAYS,
+});
