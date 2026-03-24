@@ -3,6 +3,8 @@ import {
   buildDownstreamResponseHeaders,
   buildUpstreamRequestHeaders,
   buildUpstreamUrl,
+  classifyProxyFailure,
+  createUpstreamSignals,
   getRequestNetworkContext,
 } from "../src/proxy";
 
@@ -11,7 +13,7 @@ function createServerStub(address: string | null) {
     requestIP() {
       return address ? { address, family: "IPv4", port: 12345 } : null;
     },
-  } as unknown as Bun.Server;
+  } as unknown as Bun.Server<unknown>;
 }
 
 describe("proxy helpers", () => {
@@ -142,5 +144,63 @@ describe("proxy helpers", () => {
       "theme=dark; Path=/",
     ]);
     expect(headers.get("x-request-id")).toBe("req-456");
+  });
+
+  test("classifyProxyFailure reports client aborts separately from upstream failures", () => {
+    const controller = new AbortController();
+    const request = new Request("http://proxy.local/tiles/12/2198/1344.mvt", {
+      signal: controller.signal,
+    });
+    const upstreamSignals = createUpstreamSignals(request, 30_000);
+
+    controller.abort();
+
+    expect(
+      classifyProxyFailure({
+        request,
+        timeoutSignal: upstreamSignals.timeoutSignal,
+      }),
+    ).toEqual({
+      kind: "client_abort",
+      logStatus: 499,
+      responseStatus: 499,
+      responseBody: "Client Closed Request",
+    });
+  });
+
+  test("classifyProxyFailure maps upstream timeouts to 504", async () => {
+    const request = new Request("http://proxy.local/api");
+    const upstreamSignals = createUpstreamSignals(request, 1);
+
+    await Bun.sleep(10);
+
+    expect(
+      classifyProxyFailure({
+        request,
+        timeoutSignal: upstreamSignals.timeoutSignal,
+      }),
+    ).toEqual({
+      kind: "upstream_timeout",
+      logStatus: 504,
+      responseStatus: 504,
+      responseBody: "Gateway Timeout",
+    });
+  });
+
+  test("classifyProxyFailure keeps non-timeout upstream fetch failures as 502", () => {
+    const request = new Request("http://proxy.local/api");
+    const upstreamSignals = createUpstreamSignals(request, 30_000);
+
+    expect(
+      classifyProxyFailure({
+        request,
+        timeoutSignal: upstreamSignals.timeoutSignal,
+      }),
+    ).toEqual({
+      kind: "upstream_fetch",
+      logStatus: 502,
+      responseStatus: 502,
+      responseBody: "Bad Gateway",
+    });
   });
 });

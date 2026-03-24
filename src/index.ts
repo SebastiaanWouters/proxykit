@@ -14,7 +14,8 @@ import {
   buildUpstreamRequestHeaders,
   buildUpstreamUrl,
   canHaveBody,
-  createUpstreamSignal,
+  classifyProxyFailure,
+  createUpstreamSignals,
   getRequestId,
   getRequestNetworkContext,
   shouldEmitProxyEvent,
@@ -68,6 +69,8 @@ const server = Bun.serve({
       },
     });
 
+    const upstreamSignals = createUpstreamSignals(request, UPSTREAM_TIMEOUT_MS);
+
     try {
       const requestHeaders = buildUpstreamRequestHeaders({
         request,
@@ -80,10 +83,9 @@ const server = Bun.serve({
         method: request.method,
         headers: requestHeaders,
         body: canHaveBody(request.method) ? request.body : undefined,
-        duplex: canHaveBody(request.method) ? "half" : undefined,
         redirect: "manual",
         decompress: false,
-        signal: createUpstreamSignal(request, UPSTREAM_TIMEOUT_MS),
+        signal: upstreamSignals.signal,
       });
 
       const responseHeaders = buildDownstreamResponseHeaders(
@@ -109,15 +111,33 @@ const server = Bun.serve({
     } catch (error) {
       const durationMs = Math.round(performance.now() - startedAt);
       const proxyError = error instanceof Error ? error : new Error(String(error));
-
-      logger.error(proxyError, {
-        status: 502,
-        durationMs,
+      const failure = classifyProxyFailure({
+        request,
+        timeoutSignal: upstreamSignals.timeoutSignal,
       });
-      logger.emit();
 
-      return new Response("Bad Gateway", {
-        status: 502,
+      if (failure.kind === "client_abort") {
+        logger.set({
+          status: failure.logStatus,
+          durationMs,
+          failure: {
+            kind: failure.kind,
+          },
+        });
+        logger.emit();
+      } else {
+        logger.error(proxyError, {
+          status: failure.logStatus,
+          durationMs,
+          failure: {
+            kind: failure.kind,
+          },
+        });
+        logger.emit();
+      }
+
+      return new Response(failure.responseBody, {
+        status: failure.responseStatus,
         headers: {
           "content-type": "text/plain; charset=utf-8",
           "x-request-id": requestId,

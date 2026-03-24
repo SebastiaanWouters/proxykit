@@ -117,7 +117,7 @@ function parseForwardedPort(host: string | null, protocol: string) {
   return null;
 }
 
-function getPeerIp(request: Request, server: Bun.Server) {
+function getPeerIp(request: Request, server: Bun.Server<unknown>) {
   return server.requestIP(request)?.address ?? null;
 }
 
@@ -223,7 +223,7 @@ export function getRequestNetworkContext({
   trustForwardHeaders,
 }: {
   request: Request;
-  server: Bun.Server;
+  server: Bun.Server<unknown>;
   incomingUrl: URL;
   trustForwardHeaders: "always" | "never" | "auto";
 }) {
@@ -310,11 +310,59 @@ export function buildDownstreamResponseHeaders(
   return headers;
 }
 
-export function createUpstreamSignal(request: Request, upstreamTimeoutMs: number) {
-  return AbortSignal.any([
-    request.signal,
-    AbortSignal.timeout(upstreamTimeoutMs),
-  ]);
+export function createUpstreamSignals(request: Request, upstreamTimeoutMs: number) {
+  const timeoutSignal = AbortSignal.timeout(upstreamTimeoutMs);
+
+  return {
+    timeoutSignal,
+    signal: AbortSignal.any([
+      request.signal,
+      timeoutSignal,
+    ]),
+  };
+}
+
+export type ProxyFailureKind =
+  | "client_abort"
+  | "upstream_timeout"
+  | "upstream_fetch";
+
+export function classifyProxyFailure({
+  request,
+  timeoutSignal,
+}: {
+  request: Request;
+  timeoutSignal: AbortSignal;
+}): {
+  kind: ProxyFailureKind;
+  logStatus: number;
+  responseStatus: number;
+  responseBody: string;
+} {
+  if (request.signal.aborted) {
+    return {
+      kind: "client_abort",
+      logStatus: 499,
+      responseStatus: 499,
+      responseBody: "Client Closed Request",
+    };
+  }
+
+  if (timeoutSignal.aborted) {
+    return {
+      kind: "upstream_timeout",
+      logStatus: 504,
+      responseStatus: 504,
+      responseBody: "Gateway Timeout",
+    };
+  }
+
+  return {
+    kind: "upstream_fetch",
+    logStatus: 502,
+    responseStatus: 502,
+    responseBody: "Bad Gateway",
+  };
 }
 
 export function shouldEmitProxyEvent(status: number, durationMs: number, slowRequestMs: number) {
