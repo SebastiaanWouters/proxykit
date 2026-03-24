@@ -4,6 +4,30 @@ export const LOG_DIR = ".evlog/logs";
 export const LOG_RETENTION_DAYS = 31;
 export const UPSTREAM_TIMEOUT_MS = Number(Bun.env.PROXY_UPSTREAM_TIMEOUT_MS ?? 30_000);
 
+function parseForwardedHeaderTrustMode(value: string | undefined) {
+  const normalizedValue = value?.trim().toLowerCase() ?? "auto";
+
+  if (["true", "1", "yes", "on"].includes(normalizedValue)) {
+    return "always" as const;
+  }
+
+  if (["false", "0", "no", "off"].includes(normalizedValue)) {
+    return "never" as const;
+  }
+
+  if (normalizedValue === "auto") {
+    return "auto" as const;
+  }
+
+  throw new Error(
+    `Invalid PROXY_TRUST_FORWARD_HEADERS value: ${value}. Use auto, true, or false.`,
+  );
+}
+
+export const FORWARDED_HEADER_TRUST_MODE = parseForwardedHeaderTrustMode(
+  Bun.env.PROXY_TRUST_FORWARD_HEADERS,
+);
+
 const targetUrlValue = Bun.env.PROXY_TARGET_URL ?? Bun.env.TARGET_URL;
 
 if (!targetUrlValue) {

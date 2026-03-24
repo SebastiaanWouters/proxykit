@@ -117,22 +117,157 @@ function parseForwardedPort(host: string | null, protocol: string) {
   return null;
 }
 
-function getClientIp(request: Request, server: Bun.Server) {
+function getPeerIp(request: Request, server: Bun.Server) {
   return server.requestIP(request)?.address ?? null;
 }
 
-export function buildUpstreamRequestHeaders({
+function isIpv4InCidr(ip: string, cidrBase: string, prefix: number) {
+  const ipParts = ip.split(".").map(Number);
+  const baseParts = cidrBase.split(".").map(Number);
+
+  if (ipParts.length !== 4 || baseParts.length !== 4 || ipParts.some(Number.isNaN)) {
+    return false;
+  }
+
+  let ipValue = 0;
+  let baseValue = 0;
+
+  for (let index = 0; index < 4; index += 1) {
+    ipValue = (ipValue << 8) + ipParts[index]!;
+    baseValue = (baseValue << 8) + baseParts[index]!;
+  }
+
+  const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
+  return (ipValue & mask) === (baseValue & mask);
+}
+
+function isTrustedProxyPeer(peerIp: string | null, trustMode: "always" | "never" | "auto") {
+  if (trustMode === "always") {
+    return true;
+  }
+
+  if (trustMode === "never" || !peerIp) {
+    return false;
+  }
+
+  if (peerIp === "::1" || peerIp === "0:0:0:0:0:0:0:1") {
+    return true;
+  }
+
+  if (peerIp.startsWith("::ffff:")) {
+    return isTrustedProxyPeer(peerIp.slice(7), "auto");
+  }
+
+  if (peerIp.includes(":")) {
+    return (
+      peerIp.startsWith("fc") ||
+      peerIp.startsWith("fd") ||
+      peerIp.startsWith("fe80:")
+    );
+  }
+
+  return (
+    peerIp.startsWith("127.") ||
+    isIpv4InCidr(peerIp, "10.0.0.0", 8) ||
+    isIpv4InCidr(peerIp, "172.16.0.0", 12) ||
+    isIpv4InCidr(peerIp, "192.168.0.0", 16) ||
+    isIpv4InCidr(peerIp, "169.254.0.0", 16)
+  );
+}
+
+function getFirstForwardedForValue(forwardedForHeader: string | null) {
+  return forwardedForHeader?.split(",")[0]?.trim() || null;
+}
+
+function buildForwardedForHeader(
+  existingForwardedFor: string | null,
+  peerIp: string | null,
+  trustForwardHeaders: boolean,
+) {
+  if (trustForwardHeaders && existingForwardedFor) {
+    return peerIp ? `${existingForwardedFor}, ${peerIp}` : existingForwardedFor;
+  }
+
+  return peerIp;
+}
+
+function getForwardedHost(request: Request, incomingUrl: URL, trustForwardHeaders: boolean) {
+  return trustForwardHeaders
+    ? request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? incomingUrl.host
+    : request.headers.get("host") ?? incomingUrl.host;
+}
+
+function getForwardedProto(request: Request, incomingUrl: URL, trustForwardHeaders: boolean) {
+  return trustForwardHeaders
+    ? request.headers.get("x-forwarded-proto") ?? getRequestProtocol(incomingUrl)
+    : getRequestProtocol(incomingUrl);
+}
+
+function getForwardedPort(
+  request: Request,
+  forwardedHost: string,
+  forwardedProto: string,
+  trustForwardHeaders: boolean,
+) {
+  if (trustForwardHeaders) {
+    return request.headers.get("x-forwarded-port") ?? parseForwardedPort(forwardedHost, forwardedProto);
+  }
+
+  return parseForwardedPort(forwardedHost, forwardedProto);
+}
+
+export function getRequestNetworkContext({
   request,
   server,
   incomingUrl,
-  requestId,
-  targetOrigin,
+  trustForwardHeaders,
 }: {
   request: Request;
   server: Bun.Server;
   incomingUrl: URL;
+  trustForwardHeaders: "always" | "never" | "auto";
+}) {
+  const peerIp = getPeerIp(request, server);
+  const trustProxyHeaders = isTrustedProxyPeer(peerIp, trustForwardHeaders);
+  const incomingForwardedFor = request.headers.get("x-forwarded-for");
+  const forwardedHost = getForwardedHost(request, incomingUrl, trustProxyHeaders);
+  const forwardedProto = getForwardedProto(request, incomingUrl, trustProxyHeaders);
+  const forwardedPort = getForwardedPort(
+    request,
+    forwardedHost,
+    forwardedProto,
+    trustProxyHeaders,
+  );
+  const forwardedFor = buildForwardedForHeader(
+    incomingForwardedFor,
+    peerIp,
+    trustProxyHeaders,
+  );
+  const clientIp = trustProxyHeaders
+    ? getFirstForwardedForValue(incomingForwardedFor) ?? peerIp
+    : peerIp;
+
+  return {
+    peerIp,
+    clientIp,
+    forwardedFor,
+    forwardedHost,
+    forwardedProto,
+    forwardedPort,
+    trustProxyHeaders,
+  };
+}
+
+export function buildUpstreamRequestHeaders({
+  request,
+  requestId,
+  targetOrigin,
+  networkContext,
+}: {
+  request: Request;
   requestId: string;
   targetOrigin: URL;
+  networkContext: ReturnType<typeof getRequestNetworkContext>;
 }) {
   const excludedHeaders = new Set([
     ...hopByHopRequestHeaders,
@@ -140,22 +275,17 @@ export function buildUpstreamRequestHeaders({
   ]);
   const headers = copyHeadersExcluding(request.headers, excludedHeaders);
 
-  const protocol = getRequestProtocol(incomingUrl);
-  const forwardedHost = request.headers.get("host") ?? incomingUrl.host;
-  const forwardedPort = parseForwardedPort(forwardedHost, protocol);
-  const clientIp = getClientIp(request, server);
-
   headers.set("host", targetOrigin.host);
-  headers.set("x-forwarded-host", forwardedHost);
-  headers.set("x-forwarded-proto", protocol);
+  headers.set("x-forwarded-host", networkContext.forwardedHost);
+  headers.set("x-forwarded-proto", networkContext.forwardedProto);
   headers.set("x-request-id", requestId);
 
-  if (forwardedPort) {
-    headers.set("x-forwarded-port", forwardedPort);
+  if (networkContext.forwardedPort) {
+    headers.set("x-forwarded-port", networkContext.forwardedPort);
   }
 
-  if (clientIp) {
-    headers.set("x-forwarded-for", clientIp);
+  if (networkContext.forwardedFor) {
+    headers.set("x-forwarded-for", networkContext.forwardedFor);
   }
 
   return headers;

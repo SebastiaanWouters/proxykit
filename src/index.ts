@@ -1,6 +1,7 @@
 import { createRequestLogger, initLogger, log } from "evlog";
 import { createFsDrain } from "evlog/fs";
 import {
+  FORWARDED_HEADER_TRUST_MODE,
   LISTEN_PORT,
   LOG_DIR,
   LOG_RETENTION_DAYS,
@@ -15,6 +16,7 @@ import {
   canHaveBody,
   createUpstreamSignal,
   getRequestId,
+  getRequestNetworkContext,
   shouldEmitProxyEvent,
 } from "./proxy";
 
@@ -38,6 +40,12 @@ const server = Bun.serve({
     const incomingUrl = new URL(request.url);
     const upstreamUrl = buildUpstreamUrl(incomingUrl, targetOrigin);
     const requestId = getRequestId(request);
+    const networkContext = getRequestNetworkContext({
+      request,
+      server,
+      incomingUrl,
+      trustForwardHeaders: FORWARDED_HEADER_TRUST_MODE,
+    });
 
     const logger = createRequestLogger({
       method: request.method,
@@ -49,16 +57,23 @@ const server = Bun.serve({
       proxy: {
         upstream: upstreamUrl.origin,
         upstreamUrl: upstreamUrl.toString(),
+        trustForwardHeaders: networkContext.trustProxyHeaders,
+      },
+      network: {
+        peerIp: networkContext.peerIp,
+        clientIp: networkContext.clientIp,
+        forwardedHost: networkContext.forwardedHost,
+        forwardedProto: networkContext.forwardedProto,
+        forwardedPort: networkContext.forwardedPort,
       },
     });
 
     try {
       const requestHeaders = buildUpstreamRequestHeaders({
         request,
-        server,
-        incomingUrl,
         requestId,
         targetOrigin,
+        networkContext,
       });
 
       const upstreamResponse = await fetch(upstreamUrl.toString(), {
@@ -118,6 +133,7 @@ log.info({
   targetOrigin: targetOrigin.origin,
   slowRequestThresholdMs: PROXY_SLOW_REQUEST_MS,
   upstreamTimeoutMs: UPSTREAM_TIMEOUT_MS,
+  forwardedHeaderTrustMode: FORWARDED_HEADER_TRUST_MODE,
   logDir: LOG_DIR,
   retentionDays: LOG_RETENTION_DAYS,
 });

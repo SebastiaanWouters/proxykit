@@ -24,9 +24,15 @@ Example:
 PROXY_TARGET_URL=http://localhost:3000
 PROXY_PORT=9642
 PROXY_UPSTREAM_TIMEOUT_MS=30000
+PROXY_TRUST_FORWARD_HEADERS=auto
 ```
 
 `PROXY_TARGET_URL` must be an upstream **origin** only (`http://host:port`), not a path-based URL.
+
+`PROXY_TRUST_FORWARD_HEADERS` supports:
+- `auto` (default): trust inbound `X-Forwarded-*` only when the direct peer looks like a private/local proxy
+- `true`: always trust inbound `X-Forwarded-*`
+- `false`: never trust inbound `X-Forwarded-*`
 
 The proxy listens on port `9642` by default.
 
