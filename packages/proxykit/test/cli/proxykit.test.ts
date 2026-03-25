@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { join } from "node:path";
 import { parseCliArgs, runCli } from "../../src/bin/proxykit";
+import { resolveFromImportMeta } from "./test-utils";
 
 const tempDirectories: string[] = [];
-const publicEntry = join(process.cwd(), "src/public/index.ts");
+const publicEntry = resolveFromImportMeta(import.meta.url, "../../src/public/index.ts");
 
 async function createTempDir() {
   const directory = (await Bun.$`mktemp -d`.text()).trim();
@@ -12,7 +12,8 @@ async function createTempDir() {
 }
 
 async function writeFile(path: string, content: string) {
-  await Bun.$`mkdir -p ${path.slice(0, path.lastIndexOf("/"))}`;
+  const parentDirectory = path.slice(0, path.lastIndexOf("/"));
+  await Bun.$`mkdir -p ${parentDirectory}`;
   await Bun.write(path, content);
 }
 

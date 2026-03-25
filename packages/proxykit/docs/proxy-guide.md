@@ -91,6 +91,19 @@ When developing this repo itself, use the watch-enabled source script:
 bun run dev
 ```
 
+To produce a publishable package tarball from this workspace package:
+
+```bash
+bun run build:pack
+```
+
+A consumer app that installs that tarball should still use the normal local-package execution flow:
+
+```bash
+bunx proxykit validate
+bunx proxykit serve
+```
+
 ## Hook model
 
 Public imports come from the package root:

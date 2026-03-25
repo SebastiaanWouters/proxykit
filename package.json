@@ -16,6 +16,7 @@
     "dev": "bun run --filter proxykit dev",
     "proxykit:validate": "bun run --filter proxykit validate",
     "proxykit:serve": "bun run --filter proxykit serve",
+    "proxykit:pack": "bun run --filter proxykit build:pack",
     "app:basic:validate": "bun run --filter proxykit build && bun run --filter proxykit validate -- --config ../../apps/basic/proxykit.config.ts",
     "app:basic:serve": "bun run --filter proxykit build && bun run --filter proxykit serve -- --config ../../apps/basic/proxykit.config.ts",
     "app:compile-config": "bun run --filter proxykit build && bun run --filter proxykit build:cli:compile && cd packages/proxykit && ./dist/compiled/proxykit validate --config ../../apps/compile-config/proxykit.config.ts"

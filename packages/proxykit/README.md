@@ -91,6 +91,19 @@ Run the source CLI in watch mode while developing this repo:
 bun run dev
 ```
 
+Create a publishable tarball from this workspace package:
+
+```bash
+bun run build:pack
+```
+
+That tarball can be installed into a consumer app and exercised through the same local bin resolution path used by:
+
+```bash
+bunx proxykit validate
+bunx proxykit serve
+```
+
 ## Public API
 
 ```ts

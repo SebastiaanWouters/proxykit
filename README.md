@@ -15,6 +15,7 @@ bun run build
 bun run test
 bun run check
 bun run dev
+bun run proxykit:pack
 bun run app:basic:validate
 bun run app:compile-config
 ```

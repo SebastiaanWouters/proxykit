@@ -6,7 +6,8 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/mariozechner/motis-proxy.git"
+    "url": "https://github.com/mariozechner/motis-proxy.git",
+    "directory": "packages/proxykit"
   },
   "keywords": [
     "bun",
@@ -35,6 +36,9 @@
     "README.md",
     "docs"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "dev": "bun --watch src/bin/proxykit.ts serve",
     "serve": "bun src/bin/proxykit.ts serve",
@@ -47,7 +51,10 @@
     "check:all": "bun run lint && bun run check && bun test",
     "build": "tsdown",
     "build:cli:compile": "bun build src/bin/proxykit.ts --compile --outfile dist/compiled/proxykit",
-    "clean": "rm -rf dist .tmp"
+    "build:pack": "bun scripts/pack.ts",
+    "build:pack:dry-run": "bun scripts/pack.ts --dry-run",
+    "clean": "rm -rf dist .tmp",
+    "prepack": "bun run build"
   },
   "devDependencies": {
     "@types/bun": "latest",

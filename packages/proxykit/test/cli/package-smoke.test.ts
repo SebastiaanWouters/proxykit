@@ -1,107 +1,34 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { createServer } from "node:net";
-import { join } from "node:path";
+import {
+  cleanupTestArtifacts,
+  createConsumerProject,
+  getFreePort,
+  joinPath,
+  resolveFromImportMeta,
+  trackChildProcess,
+  waitForProxy,
+} from "./test-utils";
 
-const repoRoot = process.cwd();
-const tempDirectories: string[] = [];
-const childProcesses: Array<{ kill(signal?: number): void; exited: Promise<number> }> = [];
+const packageRoot = resolveFromImportMeta(import.meta.url, "../../");
 let buildReady: Promise<void> | undefined;
 
 async function ensureBuild() {
   buildReady ??= (async () => {
-    await Bun.$`bun run build`;
+    await Bun.$`bun run build`.cwd(packageRoot);
   })();
 
   await buildReady;
 }
 
-async function createTempDir() {
-  const directory = (await Bun.$`mktemp -d`.text()).trim();
-  tempDirectories.push(directory);
-  return directory;
-}
-
-async function writeFile(path: string, content: string) {
-  await Bun.$`mkdir -p ${path.slice(0, path.lastIndexOf("/"))}`;
-  await Bun.write(path, content);
-}
-
-async function getFreePort() {
-  return await new Promise<number>((resolve, reject) => {
-    const server = createServer();
-
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      if (!address || typeof address === "string") {
-        server.close();
-        reject(new Error("Failed to resolve a free port."));
-        return;
-      }
-
-      const { port } = address;
-      server.close((error) => {
-        if (error) {
-          reject(error);
-          return;
-        }
-
-        resolve(port);
-      });
-    });
-  });
-}
-
-async function createConsumerProject(files: Record<string, string>) {
-  const directory = await createTempDir();
-
-  for (const [relativePath, content] of Object.entries(files)) {
-    await writeFile(join(directory, relativePath), content);
-  }
-
-  await Bun.$`mkdir -p ${join(directory, "node_modules")}`;
-  await Bun.$`ln -s ${repoRoot} ${join(directory, "node_modules/proxykit")}`;
-
-  return directory;
-}
-
-async function waitForProxy(url: string, timeoutMs = 10_000) {
-  const startedAt = Date.now();
-
-  while (Date.now() - startedAt < timeoutMs) {
-    try {
-      const response = await fetch(url);
-      return response;
-    } catch {
-      await Bun.sleep(100);
-    }
-  }
-
-  throw new Error(`Timed out waiting for proxy at ${url}`);
-}
-
 afterEach(async () => {
-  while (childProcesses.length > 0) {
-    const child = childProcesses.pop();
-    if (child) {
-      child.kill();
-      await child.exited;
-    }
-  }
-
-  while (tempDirectories.length > 0) {
-    const directory = tempDirectories.pop();
-    if (directory) {
-      await Bun.$`rm -rf ${directory}`;
-    }
-  }
+  await cleanupTestArtifacts();
 });
 
 describe("built package smoke tests", () => {
   test("built cli validates a consumer project that imports proxykit", async () => {
     await ensureBuild();
 
-    const directory = await createConsumerProject({
+    const directory = await createConsumerProject(packageRoot, {
       "package.json": JSON.stringify({
         name: "consumer-validate",
         type: "module",
@@ -123,7 +50,7 @@ export default defineConfig({
 });`,
     });
 
-    const result = await Bun.$`bun ${join(repoRoot, "dist/bin/proxykit.mjs")} validate`
+    const result = await Bun.$`bun ${joinPath(packageRoot, "dist/bin/proxykit.mjs")} validate`
       .cwd(directory)
       .quiet();
     const output = `${result.stdout.toString()}${result.stderr.toString()}`;
@@ -147,7 +74,7 @@ export default defineConfig({
     const proxyPort = await getFreePort();
 
     try {
-      const directory = await createConsumerProject({
+      const directory = await createConsumerProject(packageRoot, {
         "package.json": JSON.stringify({
           name: "consumer-serve",
           type: "module",
@@ -181,13 +108,16 @@ export default defineConfig({
 });`,
       });
 
-      const child = Bun.spawn({
-        cmd: ["bun", join(repoRoot, "dist/bin/proxykit.mjs"), "serve"],
-        cwd: directory,
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-      childProcesses.push(child);
+      const cliPath = joinPath(packageRoot, "dist/bin/proxykit.mjs");
+
+      trackChildProcess(
+        Bun.spawn({
+          cmd: ["bun", cliPath, "serve"],
+          cwd: directory,
+          stdout: "pipe",
+          stderr: "pipe",
+        }),
+      );
 
       const response = await waitForProxy(`http://127.0.0.1:${proxyPort}/api/items`);
       expect(response.status).toBe(200);
