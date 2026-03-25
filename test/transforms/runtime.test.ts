@@ -46,6 +46,34 @@ describe("transform runtime", () => {
     expect(result.metadata.appliedHookNames).toEqual(["rewrite-request"]);
   });
 
+  test("classifies visible kind request hooks before upstream fetch", async () => {
+    const hooks = createTransformRuntimeHooks([
+      {
+        path: "request-kind.ts",
+        transform: {
+          name: "rewrite-with-kind",
+          kind: "request",
+          transform: ({ request }) => replaceRequest(request, {
+            url: "http://proxy.local/api/from-kind?page=3",
+          }),
+        },
+      },
+    ]);
+    const request = new Request("http://proxy.local/api/original?page=1");
+    const requestContext = {
+      requestId: "req-0a",
+      request,
+      upstreamUrl: new URL("http://upstream.local/api/original?page=1"),
+    };
+
+    const result = await applyRequestHooks(requestContext, hooks);
+
+    expect(result.requestContext.upstreamUrl.toString()).toBe(
+      "http://upstream.local/api/from-kind?page=3",
+    );
+    expect(result.metadata.appliedHookNames).toEqual(["rewrite-with-kind"]);
+  });
+
   test("rejects request hooks that try to change origin", async () => {
     const hooks = createTransformRuntimeHooks([
       {

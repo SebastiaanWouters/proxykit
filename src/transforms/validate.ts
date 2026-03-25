@@ -5,7 +5,7 @@ import {
   normalizeHookModuleExport,
 } from "./loader";
 import type { LoadedHook } from "./loader";
-import type { ProxyHook, ProxyTransform } from "./types";
+import type { HookKind, ProxyHook, ProxyTransform } from "./types";
 
 export interface ValidationIssue {
   level: "error" | "warning";
@@ -30,6 +30,10 @@ function isFunction(value: unknown): value is (...args: never[]) => unknown {
 
 function isJsonResponseHookShape(hook: Record<string, unknown>) {
   return "parse" in hook;
+}
+
+function isHookKind(value: unknown): value is HookKind {
+  return value === "request" || value === "response" || value === "json-response";
 }
 
 export function validateHookShape(hook: unknown, source: string): ValidationIssue[] {
@@ -80,6 +84,38 @@ export function validateHookShape(hook: unknown, source: string): ValidationIssu
       level: "error",
       path: source,
       message: "Optional parse property must be a function.",
+    });
+  }
+
+  if (hook.kind !== undefined && !isHookKind(hook.kind)) {
+    issues.push({
+      level: "error",
+      path: source,
+      message: 'Optional kind property must be "request", "response", or "json-response".',
+    });
+  }
+
+  if (hook.kind === "request" && hook.parse !== undefined) {
+    issues.push({
+      level: "error",
+      path: source,
+      message: 'Request hooks may not define parse(...). Use kind: "json-response" or defineResponseHook(...) for JSON response hooks.',
+    });
+  }
+
+  if (hook.kind === "response" && hook.parse !== undefined) {
+    issues.push({
+      level: "error",
+      path: source,
+      message: 'Response hooks may not define parse(...). Use kind: "json-response" or defineResponseHook(...) for JSON response hooks.',
+    });
+  }
+
+  if (hook.kind === "json-response" && hook.parse === undefined) {
+    issues.push({
+      level: "error",
+      path: source,
+      message: 'JSON response hooks must define parse(...).',
     });
   }
 

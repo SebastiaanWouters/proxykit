@@ -14,8 +14,11 @@ export interface ParsedResponseContext<TBody> extends ResponseContext {
 
 export type Parser<T> = (value: unknown) => T;
 
+export type HookKind = "request" | "response" | "json-response";
+
 export interface RequestHook {
   readonly name: string;
+  readonly kind?: "request";
   match?(context: RequestContext): boolean | Promise<boolean>;
   transform(
     context: RequestContext,
@@ -24,6 +27,7 @@ export interface RequestHook {
 
 export interface ResponseHook {
   readonly name: string;
+  readonly kind?: "response";
   match?(context: ResponseContext): boolean | Promise<boolean>;
   transform(
     context: ResponseContext,
@@ -32,6 +36,7 @@ export interface ResponseHook {
 
 export interface JsonResponseHook<TBody> {
   readonly name: string;
+  readonly kind?: "json-response";
   requestMatch?(context: RequestContext): boolean | Promise<boolean>;
   match?(context: ResponseContext): boolean | Promise<boolean>;
   parse: Parser<TBody>;

@@ -1,5 +1,6 @@
 import type { LoadedHook } from "./loader";
 import type {
+  HookKind,
   JsonResponseHook,
   ParsedResponseContext,
   RequestContext,
@@ -69,10 +70,18 @@ function toErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
 
+function isHookKind(value: unknown): value is HookKind {
+  return value === "request" || value === "response" || value === "json-response";
+}
+
 function getHookKind(hook: RequestHook | ResponseHook | JsonResponseHook<unknown>) {
   const maybeTaggedHook = hook as unknown as Record<string, unknown>;
 
-  if (typeof maybeTaggedHook.__proxykitKind === "string") {
+  if (isHookKind(maybeTaggedHook.kind)) {
+    return maybeTaggedHook.kind;
+  }
+
+  if (isHookKind(maybeTaggedHook.__proxykitKind)) {
     return maybeTaggedHook.__proxykitKind;
   }
 

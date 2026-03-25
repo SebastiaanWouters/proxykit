@@ -1,12 +1,11 @@
 import type {
+  HookKind,
   JsonResponseHook,
   JsonResponseTransform,
   RequestHook,
   ResponseHook,
   ResponseTransform,
 } from "./types";
-
-type HookKind = "request" | "response" | "json-response";
 
 const REQUEST_HOOK_KIND: HookKind = "request";
 const RESPONSE_HOOK_KIND: HookKind = "response";
@@ -15,6 +14,7 @@ const JSON_RESPONSE_HOOK_KIND: HookKind = "json-response";
 function withKind<T extends object>(value: T, kind: HookKind): T {
   return {
     ...value,
+    kind,
     __proxykitKind: kind,
   } as T;
 }

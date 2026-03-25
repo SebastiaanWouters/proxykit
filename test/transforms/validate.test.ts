@@ -65,6 +65,44 @@ describe("hook validation", () => {
     ]);
   });
 
+  test("validateTransformShape accepts explicit kind discriminants", () => {
+    expect(
+      validateTransformShape(
+        {
+          name: "request-hook",
+          kind: "request",
+          transform() {
+            return undefined;
+          },
+        },
+        "request.ts",
+      ),
+    ).toEqual([]);
+  });
+
+  test("validateTransformShape rejects inconsistent kind and parse combinations", () => {
+    expect(
+      validateTransformShape(
+        {
+          name: "bad-request-hook",
+          kind: "request",
+          parse(value: unknown) {
+            return value;
+          },
+          transform() {
+            return undefined;
+          },
+        },
+        "bad-request.ts",
+      ),
+    ).toContainEqual({
+      level: "error",
+      path: "bad-request.ts",
+      message:
+        'Request hooks may not define parse(...). Use kind: "json-response" or defineResponseHook(...) for JSON response hooks.',
+    });
+  });
+
   test("valid hooks directory passes", async () => {
     const directory = await createTempDir();
 
