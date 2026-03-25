@@ -88,7 +88,7 @@ function shouldFallbackToBundledImport(error: unknown) {
 
   return (
     (code === "ERR_MODULE_NOT_FOUND" || message.includes("Cannot find package")) &&
-    /Cannot find package ['\"]proxykit['\"]/.test(message)
+    /Cannot find package ['"]proxykit['"]/.test(message)
   );
 }
 

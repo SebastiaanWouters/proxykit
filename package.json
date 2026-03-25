@@ -1,61 +1,23 @@
 {
-  "name": "proxykit",
-  "version": "0.1.0",
-  "description": "Config-first Bun reverse proxy with typed request/response hooks.",
+  "name": "motis-proxy-workspace",
+  "private": true,
   "type": "module",
-  "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/mariozechner/motis-proxy.git"
-  },
-  "keywords": [
-    "bun",
-    "proxy",
-    "reverse-proxy",
-    "hooks",
-    "evlog"
+  "workspaces": [
+    "packages/*",
+    "apps/*"
   ],
-  "engines": {
-    "bun": ">=1.3.5"
-  },
   "packageManager": "bun@1.3.5",
-  "module": "./dist/index.mjs",
-  "types": "./dist/index.d.mts",
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.mts",
-      "default": "./dist/index.mjs"
-    }
-  },
-  "bin": {
-    "proxykit": "./dist/bin/proxykit.mjs"
-  },
-  "files": [
-    "dist",
-    "README.md",
-    "docs"
-  ],
   "scripts": {
-    "dev": "bun --watch src/bin/proxykit.ts serve",
-    "serve": "bun src/bin/proxykit.ts serve",
-    "validate": "bun src/bin/proxykit.ts validate",
-    "test": "bun test",
-    "test:watch": "bun test --watch",
-    "lint": "oxlint src test",
-    "lint:fix": "oxlint --fix src test",
-    "check": "oxlint --type-aware --type-check src test",
-    "check:all": "bun run lint && bun run check && bun test",
-    "build": "tsdown",
-    "build:cli:compile": "bun build src/bin/proxykit.ts --compile --outfile dist/compiled/proxykit",
-    "clean": "rm -rf dist .tmp"
-  },
-  "devDependencies": {
-    "@types/bun": "latest",
-    "oxlint": "^1.57.0",
-    "oxlint-tsgolint": "^0.17.3",
-    "tsdown": "^0.21.5"
-  },
-  "dependencies": {
-    "evlog": "^2.10.0"
+    "build": "bun run --filter proxykit build",
+    "test": "bun run --filter proxykit test",
+    "check": "bun run --filter proxykit check",
+    "check:all": "bun run --filter proxykit lint && bun run --filter proxykit check && bun run --filter proxykit test",
+    "clean": "bun run --filter proxykit clean",
+    "dev": "bun run --filter proxykit dev",
+    "proxykit:validate": "bun run --filter proxykit validate",
+    "proxykit:serve": "bun run --filter proxykit serve",
+    "app:basic:validate": "bun run --filter proxykit build && bun run --filter proxykit validate -- --config ../../apps/basic/proxykit.config.ts",
+    "app:basic:serve": "bun run --filter proxykit build && bun run --filter proxykit serve -- --config ../../apps/basic/proxykit.config.ts",
+    "app:compile-config": "bun run --filter proxykit build && bun run --filter proxykit build:cli:compile && cd packages/proxykit && ./dist/compiled/proxykit validate --config ../../apps/compile-config/proxykit.config.ts"
   }
 }
