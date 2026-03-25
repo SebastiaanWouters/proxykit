@@ -77,6 +77,11 @@ export async function runCli(options: CliOptions) {
     return 0;
   }
 
+  if (!config) {
+    stdout.error(`Config could not be normalized: ${loadedConfig.configPath}`);
+    return 1;
+  }
+
   startProxyServer(config, validation);
   stdout.log(
     `Serving proxykit config=${loadedConfig.configPath} port=${config.server.port} target=${config.target.origin}`,

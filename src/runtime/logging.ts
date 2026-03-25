@@ -11,14 +11,14 @@ export function initRuntimeLogging(config: NormalizedRuntimeConfig) {
 
   initLogger({
     env: {
-      service: "motis-proxy",
+      service: "proxykit",
       environment: Bun.env.NODE_ENV ?? "development",
     },
     pretty: config.logs.pretty,
     drain: createFsDrain({
       dir: config.logs.dir,
       maxFiles: config.logs.retention,
-      pretty: false,
+      pretty: config.logs.pretty,
     }),
   });
 

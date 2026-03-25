@@ -82,4 +82,63 @@ export default defineConfig({
     expect(lines.some((line) => line.includes("Hook must define a non-empty string name."))).toBe(true);
     expect(lines.some((line) => line.includes("Validation failed."))).toBe(true);
   });
+
+  test("runCli validate reports invalid config values as validation errors", async () => {
+    const directory = await createTempDir();
+    const lines: string[] = [];
+
+    await writeFile(
+      `${directory}/proxykit.config.ts`,
+      `import { defineConfig } from ${JSON.stringify(publicEntry)};
+export default defineConfig({
+  target: "http://localhost:3000/api",
+  logs: { retention: 0 },
+});`,
+    );
+
+    const exitCode = await runCli({
+      command: "validate",
+      cwd: directory,
+      stdout: {
+        log: (line) => lines.push(line),
+        error: (line) => lines.push(`ERR:${line}`),
+      },
+    });
+
+    expect(exitCode).toBe(1);
+    expect(
+      lines.some((line) =>
+        line.includes("target must be an origin only, without path, query, or hash."),
+      ),
+    ).toBe(true);
+    expect(lines.some((line) => line.includes("logs.retention must be a positive integer."))).toBe(true);
+    expect(lines.some((line) => line.includes("Validation failed."))).toBe(true);
+  });
+
+  test("runCli serve aborts before startup when config normalization fails", async () => {
+    const directory = await createTempDir();
+    const lines: string[] = [];
+
+    await writeFile(
+      `${directory}/proxykit.config.ts`,
+      `import { defineConfig } from ${JSON.stringify(publicEntry)};
+export default defineConfig({
+  target: "http://localhost:3000/api",
+});`,
+    );
+
+    const exitCode = await runCli({
+      command: "serve",
+      cwd: directory,
+      stdout: {
+        log: (line) => lines.push(line),
+        error: (line) => lines.push(`ERR:${line}`),
+      },
+    });
+
+    expect(exitCode).toBe(1);
+    expect(lines.some((line) => line.includes("Validation failed."))).toBe(true);
+    expect(lines.some((line) => line.includes("Config could not be normalized"))).toBe(false);
+    expect(lines.some((line) => line.startsWith("Serving proxykit"))).toBe(false);
+  });
 });

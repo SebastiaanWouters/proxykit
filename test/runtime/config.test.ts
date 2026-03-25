@@ -75,9 +75,10 @@ export default defineConfig({
     const { config, validation } = await normalizeRuntimeConfig(loadedConfig);
 
     expect(validation.valid).toBe(true);
-    expect(config.logs.dir).toBe(`${directory}/custom-logs`);
-    expect(config.hooksDir).toBe(`${directory}/hooks`);
-    expect(config.hooks.map((hook) => hook.transform.name)).toEqual([
+    expect(config).toBeDefined();
+    expect(config?.logs.dir).toBe(`${directory}/custom-logs`);
+    expect(config?.hooksDir).toBe(`${directory}/hooks`);
+    expect(config?.hooks.map((hook) => hook.transform.name)).toEqual([
       "dir-first",
       "dir-last",
       "explicit-hook",
@@ -117,6 +118,77 @@ export default defineConfig({
       level: "error",
       path: `${directory}/proxykit.config.ts#hooks[0]`,
       message: 'Duplicate hook name "duplicate". Already defined in dup.ts.',
+    });
+  });
+
+  test("normalizeRuntimeConfig reports invalid config values without throwing", async () => {
+    const directory = await createTempDir();
+
+    await writeFile(
+      `${directory}/proxykit.config.ts`,
+      `import { defineConfig } from ${JSON.stringify(publicEntry)};
+
+export default defineConfig({
+  target: "ftp://localhost:3000/api",
+  server: {
+    port: 0,
+    trustForwardHeaders: "sometimes",
+  },
+  logs: {
+    pretty: "yes",
+  },
+});`,
+    );
+
+    const loadedConfig = await loadConfig({ cwd: directory });
+    const { config, validation } = await normalizeRuntimeConfig(loadedConfig);
+
+    expect(config).toBeUndefined();
+    expect(validation.valid).toBe(false);
+    expect(validation.issues).toContainEqual({
+      level: "error",
+      path: `${directory}/proxykit.config.ts#target`,
+      message: "Unsupported target URL protocol: ftp:. Use http:// or https://.",
+    });
+    expect(validation.issues).toContainEqual({
+      level: "error",
+      path: `${directory}/proxykit.config.ts#server.port`,
+      message: "server.port must be a positive integer.",
+    });
+    expect(validation.issues).toContainEqual({
+      level: "error",
+      path: `${directory}/proxykit.config.ts#server.trustForwardHeaders`,
+      message: 'server.trustForwardHeaders must be "auto" or a boolean.',
+    });
+    expect(validation.issues).toContainEqual({
+      level: "error",
+      path: `${directory}/proxykit.config.ts#logs.pretty`,
+      message: "logs.pretty must be a boolean.",
+    });
+  });
+
+  test("normalizeRuntimeConfig reports unsupported hooksDir files as validation issues", async () => {
+    const directory = await createTempDir();
+
+    await writeFile(`${directory}/hooks/notes.txt`, `not a hook`);
+    await writeFile(
+      `${directory}/proxykit.config.ts`,
+      `import { defineConfig } from ${JSON.stringify(publicEntry)};
+
+export default defineConfig({
+  target: "http://localhost:3000",
+  hooksDir: "./hooks",
+});`,
+    );
+
+    const loadedConfig = await loadConfig({ cwd: directory });
+    const { validation } = await normalizeRuntimeConfig(loadedConfig);
+
+    expect(validation.valid).toBe(false);
+    expect(validation.issues).toContainEqual({
+      level: "error",
+      path: "notes.txt",
+      message: "Unsupported file in hooks directory. Only hook modules and a root README.md are allowed.",
     });
   });
 });
