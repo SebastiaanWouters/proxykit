@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { importExternalModuleDefault } from "../runtime/module-loader";
 import type { ProxyTransform } from "./types";
 
 const supportedModuleExtensions = [".ts", ".mts", ".js", ".mjs"] as const;
@@ -110,9 +110,7 @@ export async function discoverHookDirectory(directory: string): Promise<HookDire
 }
 
 export async function importHookModuleDefault(path: string): Promise<unknown> {
-  const moduleUrl = pathToFileURL(path).href;
-  const importedModule = await import(moduleUrl);
-  return importedModule.default;
+  return importExternalModuleDefault(path);
 }
 
 export function normalizeHookModuleExport(value: unknown, source: string) {

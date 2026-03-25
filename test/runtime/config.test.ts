@@ -121,6 +121,37 @@ export default defineConfig({
     });
   });
 
+  test("normalizeRuntimeConfig preserves array-export hook source indices in validation output", async () => {
+    const directory = await createTempDir();
+
+    await writeFile(
+      `${directory}/hooks/grouped.ts`,
+      `export default [
+        { name: "duplicate", transform() { return undefined; } },
+        { name: "duplicate", transform() { return undefined; } },
+      ];`,
+    );
+    await writeFile(
+      `${directory}/proxykit.config.ts`,
+      `import { defineConfig } from ${JSON.stringify(publicEntry)};
+
+export default defineConfig({
+  target: "http://localhost:3000",
+  hooksDir: "./hooks",
+});`,
+    );
+
+    const loadedConfig = await loadConfig({ cwd: directory });
+    const { validation } = await normalizeRuntimeConfig(loadedConfig);
+
+    expect(validation.valid).toBe(false);
+    expect(validation.issues).toContainEqual({
+      level: "error",
+      path: "grouped.ts#1",
+      message: 'Duplicate hook name "duplicate". Already defined in grouped.ts#0.',
+    });
+  });
+
   test("normalizeRuntimeConfig reports invalid config values without throwing", async () => {
     const directory = await createTempDir();
 

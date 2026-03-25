@@ -241,9 +241,9 @@ async function loadHooksWithIssues(directory: string) {
       const defaultExport = await importHookModuleDefault(absolutePath);
       const loadedModuleHooks = normalizeHookModuleExport(defaultExport, relativePath);
 
-      for (const hook of loadedModuleHooks) {
+      for (const [index, hook] of loadedModuleHooks.entries()) {
         hooks.push({
-          path: relativePath,
+          path: loadedModuleHooks.length === 1 ? relativePath : `${relativePath}#${index}`,
           transform: hook,
         });
       }

@@ -1,6 +1,6 @@
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import type { ProxykitConfig } from "../public/config";
+import { importExternalModule } from "../runtime/module-loader";
 
 const supportedConfigNames = [
   "proxykit.config.ts",
@@ -57,7 +57,7 @@ export async function loadConfig(options: {
   configPath?: string;
 } = {}): Promise<LoadedConfig> {
   const configPath = await resolveConfigPath(options);
-  const importedModule = await import(pathToFileURL(configPath).href);
+  const importedModule = await importExternalModule(configPath);
 
   if (!("default" in importedModule)) {
     throw new Error(`Config file must have a default export: ${configPath}`);
