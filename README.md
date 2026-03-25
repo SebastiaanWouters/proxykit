@@ -1,17 +1,25 @@
-# motis-proxy
+# proxykit
 
 Config-first Bun reverse proxy with typed request/response hooks.
 
 ## Install
 
+In a consumer project:
+
 ```bash
-bun install
+bun init -y
+bun add -d typescript proxykit
 ```
 
 ## Create `proxykit.config.ts`
 
 ```ts
-import { defineConfig, defineResponseHook, replaceResponse, unsafeJson } from "./src";
+import {
+  defineConfig,
+  defineResponseHook,
+  replaceResponse,
+  unsafeJson,
+} from "proxykit";
 
 export default defineConfig({
   target: "http://localhost:3000",
@@ -53,7 +61,7 @@ export default defineConfig({
 You can also load hooks from a directory:
 
 ```ts
-import { defineConfig } from "./src";
+import { defineConfig } from "proxykit";
 
 export default defineConfig({
   target: "http://localhost:3000",
@@ -68,22 +76,22 @@ export default defineConfig({
 Validate config and hooks:
 
 ```bash
-bun run validate
+bunx proxykit validate
 ```
 
 Run the proxy:
 
 ```bash
-bun run serve
+bunx proxykit serve
 ```
 
-Run in watch mode during development:
+Run the source CLI in watch mode while developing this repo:
 
 ```bash
 bun run dev
 ```
 
-## Current public helpers
+## Public API
 
 ```ts
 import {
@@ -93,11 +101,25 @@ import {
   replaceRequest,
   replaceResponse,
   unsafeJson,
-} from "./src";
+} from "proxykit";
+```
+
+## JavaScript / JSDoc
+
+```js
+// @ts-check
+import { defineConfig } from "proxykit";
+
+/** @type {import("proxykit").ProxykitConfig} */
+export default defineConfig({
+  target: "http://localhost:3000",
+});
 ```
 
 ## Notes
 
 - `target` must be an origin only, for example `http://localhost:3000`.
 - Relative `hooksDir` and `logs.dir` paths resolve from the config file directory.
+- Missing `hooksDir` is valid and loads no hooks.
 - Logging uses `evlog` and is skipped entirely when `logs.enabled` is `false`.
+- `proxykit serve` and `proxykit validate` are the primary CLI commands.

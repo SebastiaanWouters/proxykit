@@ -54,9 +54,17 @@ function validatePositiveInteger(
   path: string,
   label: string,
   issues: ValidationIssue[],
+  options: {
+    max?: number;
+  } = {},
 ) {
   if (!Number.isInteger(value) || (value as number) <= 0) {
     issues.push(createIssue(path, `${label} must be a positive integer.`));
+    return;
+  }
+
+  if (options.max !== undefined && (value as number) > options.max) {
+    issues.push(createIssue(path, `${label} must be less than or equal to ${options.max}.`));
   }
 }
 
@@ -136,7 +144,13 @@ function validateConfigShape(config: ProxykitConfig, configPath: string) {
   }
 
   if (config.server?.port !== undefined) {
-    validatePositiveInteger(config.server.port, `${configPath}#server.port`, "server.port", issues);
+    validatePositiveInteger(
+      config.server.port,
+      `${configPath}#server.port`,
+      "server.port",
+      issues,
+      { max: 65_535 },
+    );
   }
 
   if (config.server?.upstreamTimeoutMs !== undefined) {

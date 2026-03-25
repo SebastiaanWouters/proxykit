@@ -131,7 +131,7 @@ export default defineConfig({
 export default defineConfig({
   target: "ftp://localhost:3000/api",
   server: {
-    port: 0,
+    port: 70_000,
     trustForwardHeaders: "sometimes",
   },
   logs: {
@@ -153,7 +153,7 @@ export default defineConfig({
     expect(validation.issues).toContainEqual({
       level: "error",
       path: `${directory}/proxykit.config.ts#server.port`,
-      message: "server.port must be a positive integer.",
+      message: "server.port must be less than or equal to 65535.",
     });
     expect(validation.issues).toContainEqual({
       level: "error",

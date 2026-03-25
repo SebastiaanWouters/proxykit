@@ -4,6 +4,10 @@ import type { NormalizedRuntimeConfig } from "./config";
 
 let loggerInitialized = false;
 
+export function resetRuntimeLoggingForTests() {
+  loggerInitialized = false;
+}
+
 export function initRuntimeLogging(config: NormalizedRuntimeConfig) {
   if (!config.logs.enabled || loggerInitialized) {
     return;
