@@ -5,6 +5,7 @@ import {
   buildUpstreamUrl,
   classifyProxyFailure,
   createUpstreamSignals,
+  finalizeDownstreamResponse,
   getRequestNetworkContext,
 } from "../src/proxy";
 
@@ -126,6 +127,32 @@ describe("proxy helpers", () => {
     expect(headers.get("x-request-id")).toBe("req-123");
   });
 
+  test("buildUpstreamRequestHeaders can force identity encoding for inspectable responses", () => {
+    const request = new Request("http://proxy.local/data", {
+      headers: {
+        host: "public.example.com:9642",
+        "accept-encoding": "gzip, br",
+      },
+    });
+
+    const networkContext = getRequestNetworkContext({
+      request,
+      server: createServerStub("10.0.0.4"),
+      incomingUrl: new URL(request.url),
+      trustForwardHeaders: "auto",
+    });
+
+    const headers = buildUpstreamRequestHeaders({
+      request,
+      requestId: "req-identity",
+      targetOrigin: new URL("http://backend.internal:3000"),
+      networkContext,
+      preferIdentityEncoding: true,
+    });
+
+    expect(headers.get("accept-encoding")).toBe("identity");
+  });
+
   test("buildDownstreamResponseHeaders preserves multiple set-cookie headers", () => {
     const upstreamHeaders = new Headers();
     upstreamHeaders.set("content-type", "application/json");
@@ -144,6 +171,26 @@ describe("proxy helpers", () => {
       "theme=dark; Path=/",
     ]);
     expect(headers.get("x-request-id")).toBe("req-456");
+  });
+
+  test("finalizeDownstreamResponse normalizes transformed responses", async () => {
+    const response = finalizeDownstreamResponse(
+      new Response("payload", {
+        status: 202,
+        headers: {
+          connection: "keep-alive, x-remove-me",
+          "x-remove-me": "drop",
+          "content-type": "text/plain",
+        },
+      }),
+      "req-final",
+    );
+
+    expect(response.status).toBe(202);
+    expect(response.headers.get("connection")).toBeNull();
+    expect(response.headers.get("x-remove-me")).toBeNull();
+    expect(response.headers.get("x-request-id")).toBe("req-final");
+    expect(await response.text()).toBe("payload");
   });
 
   test("classifyProxyFailure reports client aborts separately from upstream failures", () => {

@@ -263,11 +263,13 @@ export function buildUpstreamRequestHeaders({
   requestId,
   targetOrigin,
   networkContext,
+  preferIdentityEncoding = false,
 }: {
   request: Request;
   requestId: string;
   targetOrigin: URL;
   networkContext: ReturnType<typeof getRequestNetworkContext>;
+  preferIdentityEncoding?: boolean;
 }) {
   const excludedHeaders = new Set([
     ...hopByHopRequestHeaders,
@@ -286,6 +288,10 @@ export function buildUpstreamRequestHeaders({
 
   if (networkContext.forwardedFor) {
     headers.set("x-forwarded-for", networkContext.forwardedFor);
+  }
+
+  if (preferIdentityEncoding) {
+    headers.set("accept-encoding", "identity");
   }
 
   return headers;
@@ -308,6 +314,14 @@ export function buildDownstreamResponseHeaders(
   headers.set("x-request-id", requestId);
 
   return headers;
+}
+
+export function finalizeDownstreamResponse(response: Response, requestId: string) {
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: buildDownstreamResponseHeaders(response.headers, requestId),
+  });
 }
 
 export function createUpstreamSignals(request: Request, upstreamTimeoutMs: number) {

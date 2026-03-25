@@ -1,0 +1,318 @@
+import type { LoadedHook } from "./loader";
+import type {
+  JsonResponseTransform,
+  ParsedResponseContext,
+  RequestContext,
+  ResponseContext,
+  ResponseTransform,
+} from "./types";
+
+export interface RuntimeHookError {
+  name: string;
+  path: string;
+  phase: "requestMatch" | "match" | "jsonParse" | "parse" | "transform";
+  message: string;
+}
+
+export interface JsonHookCandidate {
+  name: string;
+  path: string;
+  transform: JsonResponseTransform<unknown>;
+}
+
+export interface TransformRuntimeHooks {
+  responseTransforms: Array<{
+    name: string;
+    path: string;
+    transform: ResponseTransform;
+  }>;
+  jsonResponseTransforms: JsonHookCandidate[];
+}
+
+export interface TransformPreflightResult {
+  inspectResponseBody: boolean;
+  candidateHooks: JsonHookCandidate[];
+  errors: RuntimeHookError[];
+}
+
+export interface TransformRunResult {
+  response: Response;
+  metadata: {
+    requestCandidateHookNames: string[];
+    matchedHookNames: string[];
+    appliedHookNames: string[];
+    skippedHookNames: string[];
+    bodyInspected: boolean;
+    errors: RuntimeHookError[];
+  };
+}
+
+function toErrorMessage(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function isJsonResponseTransform(
+  transform: ResponseTransform | JsonResponseTransform<unknown>,
+): transform is JsonResponseTransform<unknown> {
+  return "parse" in transform;
+}
+
+function isJsonContentType(contentType: string | null) {
+  if (!contentType) {
+    return false;
+  }
+
+  const normalized = contentType.split(";", 1)[0]?.trim().toLowerCase() ?? "";
+  return normalized === "application/json" || normalized.endsWith("+json");
+}
+
+async function matchesResponsePhase(
+  hook: {
+    name: string;
+    path: string;
+    transform: ResponseTransform | JsonResponseTransform<unknown>;
+  },
+  context: ResponseContext,
+  errors: RuntimeHookError[],
+) {
+  try {
+    return await hook.transform.match?.(context) ?? true;
+  } catch (error) {
+    errors.push({
+      name: hook.name,
+      path: hook.path,
+      phase: "match",
+      message: toErrorMessage(error),
+    });
+    return false;
+  }
+}
+
+export function createTransformRuntimeHooks(hooks: LoadedHook[]): TransformRuntimeHooks {
+  const responseTransforms: TransformRuntimeHooks["responseTransforms"] = [];
+  const jsonResponseTransforms: TransformRuntimeHooks["jsonResponseTransforms"] = [];
+
+  for (const hook of hooks) {
+    if (isJsonResponseTransform(hook.transform)) {
+      jsonResponseTransforms.push({
+        name: hook.transform.name,
+        path: hook.path,
+        transform: hook.transform,
+      });
+      continue;
+    }
+
+    responseTransforms.push({
+      name: hook.transform.name,
+      path: hook.path,
+      transform: hook.transform,
+    });
+  }
+
+  return {
+    responseTransforms,
+    jsonResponseTransforms,
+  };
+}
+
+export async function evaluateTransformPreflight(
+  requestContext: RequestContext,
+  hooks: TransformRuntimeHooks,
+): Promise<TransformPreflightResult> {
+  const candidateHooks: JsonHookCandidate[] = [];
+  const errors: RuntimeHookError[] = [];
+
+  for (const hook of hooks.jsonResponseTransforms) {
+    try {
+      const matches = await hook.transform.requestMatch?.(requestContext) ?? true;
+      if (matches) {
+        candidateHooks.push(hook);
+      }
+    } catch (error) {
+      errors.push({
+        name: hook.name,
+        path: hook.path,
+        phase: "requestMatch",
+        message: toErrorMessage(error),
+      });
+      candidateHooks.push(hook);
+    }
+  }
+
+  return {
+    inspectResponseBody: candidateHooks.length > 0,
+    candidateHooks,
+    errors,
+  };
+}
+
+export async function applyResponseTransforms({
+  requestContext,
+  upstreamResponse,
+  hooks,
+  preflight,
+}: {
+  requestContext: RequestContext;
+  upstreamResponse: Response;
+  hooks: TransformRuntimeHooks;
+  preflight: TransformPreflightResult;
+}): Promise<TransformRunResult> {
+  const errors = [...preflight.errors];
+  const requestCandidateHookNames = preflight.candidateHooks.map((hook) => hook.name);
+  const matchedHookNames: string[] = [];
+  const appliedHookNames: string[] = [];
+  const skippedHookNames: string[] = [];
+
+  let response = upstreamResponse;
+
+  for (const hook of hooks.responseTransforms) {
+    const context: ResponseContext = {
+      ...requestContext,
+      response,
+    };
+
+    const matches = await matchesResponsePhase(hook, context, errors);
+    if (!matches) {
+      skippedHookNames.push(hook.name);
+      continue;
+    }
+
+    matchedHookNames.push(hook.name);
+
+    try {
+      const nextResponse = await hook.transform.transform(context);
+      if (nextResponse) {
+        response = nextResponse;
+        appliedHookNames.push(hook.name);
+      } else {
+        skippedHookNames.push(hook.name);
+      }
+    } catch (error) {
+      errors.push({
+        name: hook.name,
+        path: hook.path,
+        phase: "transform",
+        message: toErrorMessage(error),
+      });
+      skippedHookNames.push(hook.name);
+    }
+  }
+
+  const matchingJsonHooks: JsonHookCandidate[] = [];
+
+  if (isJsonContentType(response.headers.get("content-type"))) {
+    for (const hook of preflight.candidateHooks) {
+      const context: ResponseContext = {
+        ...requestContext,
+        response,
+      };
+
+      const matches = await matchesResponsePhase(hook, context, errors);
+      if (matches) {
+        matchingJsonHooks.push(hook);
+        matchedHookNames.push(hook.name);
+      } else {
+        skippedHookNames.push(hook.name);
+      }
+    }
+  } else {
+    skippedHookNames.push(...preflight.candidateHooks.map((hook) => hook.name));
+  }
+
+  if (matchingJsonHooks.length === 0) {
+    return {
+      response,
+      metadata: {
+        requestCandidateHookNames,
+        matchedHookNames,
+        appliedHookNames,
+        skippedHookNames,
+        bodyInspected: false,
+        errors,
+      },
+    };
+  }
+
+  let parsedBody: unknown;
+
+  try {
+    const rawBody = await response.clone().text();
+    parsedBody = JSON.parse(rawBody);
+  } catch (error) {
+    const message = toErrorMessage(error);
+    for (const hook of matchingJsonHooks) {
+      errors.push({
+        name: hook.name,
+        path: hook.path,
+        phase: "jsonParse",
+        message,
+      });
+      skippedHookNames.push(hook.name);
+    }
+
+    return {
+      response,
+      metadata: {
+        requestCandidateHookNames,
+        matchedHookNames,
+        appliedHookNames,
+        skippedHookNames,
+        bodyInspected: true,
+        errors,
+      },
+    };
+  }
+
+  for (const hook of matchingJsonHooks) {
+    let body: unknown;
+
+    try {
+      body = hook.transform.parse(parsedBody);
+    } catch (error) {
+      errors.push({
+        name: hook.name,
+        path: hook.path,
+        phase: "parse",
+        message: toErrorMessage(error),
+      });
+      skippedHookNames.push(hook.name);
+      continue;
+    }
+
+    const context: ParsedResponseContext<unknown> = {
+      ...requestContext,
+      response,
+      body,
+    };
+
+    try {
+      const nextResponse = await hook.transform.transform(context);
+      if (nextResponse) {
+        response = nextResponse;
+        appliedHookNames.push(hook.name);
+      } else {
+        skippedHookNames.push(hook.name);
+      }
+    } catch (error) {
+      errors.push({
+        name: hook.name,
+        path: hook.path,
+        phase: "transform",
+        message: toErrorMessage(error),
+      });
+      skippedHookNames.push(hook.name);
+    }
+  }
+
+  return {
+    response,
+    metadata: {
+      requestCandidateHookNames,
+      matchedHookNames,
+      appliedHookNames,
+      skippedHookNames,
+      bodyInspected: true,
+      errors,
+    },
+  };
+}

@@ -10,16 +10,25 @@ import {
   targetOrigin,
 } from "./config";
 import {
-  buildDownstreamResponseHeaders,
   buildUpstreamRequestHeaders,
   buildUpstreamUrl,
   canHaveBody,
   classifyProxyFailure,
   createUpstreamSignals,
+  finalizeDownstreamResponse,
   getRequestId,
   getRequestNetworkContext,
   shouldEmitProxyEvent,
 } from "./proxy";
+import { loadHooks } from "./transforms/loader";
+import {
+  applyResponseTransforms,
+  createTransformRuntimeHooks,
+  evaluateTransformPreflight,
+} from "./transforms/runtime";
+import { validateHookDirectory } from "./transforms/validate";
+
+const DEFAULT_HOOKS_DIR = "./proxy-hooks";
 
 initLogger({
   env: {
@@ -33,6 +42,32 @@ initLogger({
     pretty: false,
   }),
 });
+
+const hookValidation = await validateHookDirectory(DEFAULT_HOOKS_DIR);
+
+if (!hookValidation.valid) {
+  const details = hookValidation.issues
+    .map((issue) => `[${issue.level}] ${issue.path}: ${issue.message}`)
+    .join("\n");
+
+  throw new Error(
+    `Invalid hooks directory: ${DEFAULT_HOOKS_DIR}\n${details}`,
+  );
+}
+
+const loadedHooks = await loadHooks(DEFAULT_HOOKS_DIR);
+const runtimeHooks = createTransformRuntimeHooks(loadedHooks.hooks);
+
+for (const issue of hookValidation.issues) {
+  if (issue.level === "warning") {
+    log.warn({
+      event: "hook-validation-warning",
+      hooksDir: DEFAULT_HOOKS_DIR,
+      path: issue.path,
+      message: issue.message,
+    });
+  }
+}
 
 const server = Bun.serve({
   port: LISTEN_PORT,
@@ -70,6 +105,12 @@ const server = Bun.serve({
     });
 
     const upstreamSignals = createUpstreamSignals(request, UPSTREAM_TIMEOUT_MS);
+    const requestContext = {
+      requestId,
+      request,
+      upstreamUrl,
+    };
+    const transformPreflight = await evaluateTransformPreflight(requestContext, runtimeHooks);
 
     try {
       const requestHeaders = buildUpstreamRequestHeaders({
@@ -77,6 +118,7 @@ const server = Bun.serve({
         requestId,
         targetOrigin,
         networkContext,
+        preferIdentityEncoding: transformPreflight.inspectResponseBody,
       });
 
       const upstreamResponse = await fetch(upstreamUrl.toString(), {
@@ -88,26 +130,37 @@ const server = Bun.serve({
         signal: upstreamSignals.signal,
       });
 
-      const responseHeaders = buildDownstreamResponseHeaders(
-        upstreamResponse.headers,
+      const transformResult = await applyResponseTransforms({
+        requestContext,
+        upstreamResponse,
+        hooks: runtimeHooks,
+        preflight: transformPreflight,
+      });
+      const downstreamResponse = finalizeDownstreamResponse(
+        transformResult.response,
         requestId,
       );
 
       const durationMs = Math.round(performance.now() - startedAt);
       logger.set({
-        status: upstreamResponse.status,
+        status: downstreamResponse.status,
         durationMs,
+        transform: {
+          requestCandidateHooks: transformResult.metadata.requestCandidateHookNames,
+          matchedHooks: transformResult.metadata.matchedHookNames,
+          appliedHooks: transformResult.metadata.appliedHookNames,
+          skippedHooks: transformResult.metadata.skippedHookNames,
+          bodyInspected: transformResult.metadata.bodyInspected,
+          errorCount: transformResult.metadata.errors.length,
+          errors: transformResult.metadata.errors,
+        },
       });
 
-      if (shouldEmitProxyEvent(upstreamResponse.status, durationMs, PROXY_SLOW_REQUEST_MS)) {
+      if (shouldEmitProxyEvent(downstreamResponse.status, durationMs, PROXY_SLOW_REQUEST_MS)) {
         logger.emit();
       }
 
-      return new Response(upstreamResponse.body, {
-        status: upstreamResponse.status,
-        statusText: upstreamResponse.statusText,
-        headers: responseHeaders,
-      });
+      return downstreamResponse;
     } catch (error) {
       const durationMs = Math.round(performance.now() - startedAt);
       const proxyError = error instanceof Error ? error : new Error(String(error));
@@ -156,4 +209,10 @@ log.info({
   forwardedHeaderTrustMode: FORWARDED_HEADER_TRUST_MODE,
   logDir: LOG_DIR,
   retentionDays: LOG_RETENTION_DAYS,
+  hooksDir: DEFAULT_HOOKS_DIR,
+  hooksLoaded: loadedHooks.hooks.length,
+  hookFilesLoaded: loadedHooks.files.length,
+  responseHooksLoaded: runtimeHooks.responseTransforms.length,
+  jsonResponseHooksLoaded: runtimeHooks.jsonResponseTransforms.length,
+  hookValidationWarnings: hookValidation.issues.filter((issue) => issue.level === "warning").length,
 });
