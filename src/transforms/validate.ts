@@ -4,7 +4,8 @@ import {
   importHookModuleDefault,
   normalizeHookModuleExport,
 } from "./loader";
-import type { ProxyTransform } from "./types";
+import type { LoadedHook } from "./loader";
+import type { ProxyHook, ProxyTransform } from "./types";
 
 export interface ValidationIssue {
   level: "error" | "warning";
@@ -27,38 +28,38 @@ function isFunction(value: unknown): value is (...args: never[]) => unknown {
   return typeof value === "function";
 }
 
-function isJsonResponseTransformShape(transform: Record<string, unknown>) {
-  return "parse" in transform;
+function isJsonResponseHookShape(hook: Record<string, unknown>) {
+  return "parse" in hook;
 }
 
-export function validateTransformShape(transform: unknown, source: string): ValidationIssue[] {
+export function validateHookShape(hook: unknown, source: string): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
 
-  if (!isObjectLike(transform)) {
+  if (!isObjectLike(hook)) {
     return [{
       level: "error",
       path: source,
-      message: "Transform must be an object.",
+      message: "Hook must be an object.",
     }];
   }
 
-  if (typeof transform.name !== "string" || transform.name.trim().length === 0) {
+  if (typeof hook.name !== "string" || hook.name.trim().length === 0) {
     issues.push({
       level: "error",
       path: source,
-      message: "Transform must define a non-empty string name.",
+      message: "Hook must define a non-empty string name.",
     });
   }
 
-  if (!isFunction(transform.transform)) {
+  if (!isFunction(hook.transform)) {
     issues.push({
       level: "error",
       path: source,
-      message: "Transform must define a transform(context) function.",
+      message: "Hook must define a transform(context) function.",
     });
   }
 
-  if (transform.match !== undefined && !isFunction(transform.match)) {
+  if (hook.match !== undefined && !isFunction(hook.match)) {
     issues.push({
       level: "error",
       path: source,
@@ -66,7 +67,7 @@ export function validateTransformShape(transform: unknown, source: string): Vali
     });
   }
 
-  if (transform.requestMatch !== undefined && !isFunction(transform.requestMatch)) {
+  if (hook.requestMatch !== undefined && !isFunction(hook.requestMatch)) {
     issues.push({
       level: "error",
       path: source,
@@ -74,7 +75,7 @@ export function validateTransformShape(transform: unknown, source: string): Vali
     });
   }
 
-  if (transform.parse !== undefined && !isFunction(transform.parse)) {
+  if (hook.parse !== undefined && !isFunction(hook.parse)) {
     issues.push({
       level: "error",
       path: source,
@@ -83,34 +84,77 @@ export function validateTransformShape(transform: unknown, source: string): Vali
   }
 
   if (
-    isJsonResponseTransformShape(transform) &&
-    transform.parse !== undefined &&
-    transform.requestMatch === undefined
+    isJsonResponseHookShape(hook) &&
+    hook.parse !== undefined &&
+    hook.requestMatch === undefined
   ) {
     issues.push({
       level: "warning",
       path: source,
-      message: "JSON response transforms should define requestMatch(...) to avoid conservative match-all prefetch behavior.",
+      message: "JSON response hooks should define requestMatch(...) to avoid conservative match-all prefetch behavior.",
     });
   }
 
   return issues;
 }
 
-export async function validateHookDirectory(directory: string): Promise<ValidationResult> {
-  const discovery = await discoverHookDirectory(directory);
+export function validateLoadedHooks(
+  hooks: LoadedHook[],
+  fileCount = new Set(hooks.map((hook) => hook.path)).size,
+): ValidationResult {
   const issues: ValidationIssue[] = [];
   const seenNames = new Map<string, string>();
   let hookCount = 0;
 
+  for (const [index, hook] of hooks.entries()) {
+    const source = hook.path || `hook#${index}`;
+    const shapeIssues = validateHookShape(hook.transform, source);
+    issues.push(...shapeIssues);
+
+    if (
+      !isObjectLike(hook.transform) ||
+      typeof hook.transform.name !== "string" ||
+      hook.transform.name.trim().length === 0
+    ) {
+      continue;
+    }
+
+    const existing = seenNames.get(hook.transform.name);
+    if (existing) {
+      issues.push({
+        level: "error",
+        path: source,
+        message: `Duplicate hook name "${hook.transform.name}". Already defined in ${existing}.`,
+      });
+      continue;
+    }
+
+    seenNames.set(hook.transform.name, source);
+    hookCount += 1;
+  }
+
+  return {
+    valid: issues.every((issue) => issue.level !== "error"),
+    issues,
+    hookCount,
+    fileCount,
+  };
+}
+
+export async function validateHookDirectory(directory: string): Promise<ValidationResult> {
+  const discovery = await discoverHookDirectory(directory);
+
   if (!discovery.exists) {
     return {
       valid: true,
-      issues,
+      issues: [],
       hookCount: 0,
       fileCount: 0,
     };
   }
+
+  const issues: ValidationIssue[] = [];
+  const loadedHooks: LoadedHook[] = [];
 
   for (const relativePath of discovery.unsupportedFiles) {
     issues.push({
@@ -125,30 +169,13 @@ export async function validateHookDirectory(directory: string): Promise<Validati
 
     try {
       const defaultExport = await importHookModuleDefault(absolutePath);
-      const transforms = normalizeHookModuleExport(defaultExport, relativePath);
+      const hooks = normalizeHookModuleExport(defaultExport, relativePath);
 
-      for (const [index, transform] of transforms.entries()) {
-        const source = transforms.length === 1 ? relativePath : `${relativePath}#${index}`;
-        const shapeIssues = validateTransformShape(transform, source);
-
-        issues.push(...shapeIssues);
-
-        if (!isObjectLike(transform) || typeof transform.name !== "string" || transform.name.trim().length === 0) {
-          continue;
-        }
-
-        const existing = seenNames.get(transform.name);
-        if (existing) {
-          issues.push({
-            level: "error",
-            path: source,
-            message: `Duplicate transform name "${transform.name}". Already defined in ${existing}.`,
-          });
-          continue;
-        }
-
-        seenNames.set(transform.name, source);
-        hookCount += 1;
+      for (const [index, hook] of hooks.entries()) {
+        loadedHooks.push({
+          path: hooks.length === 1 ? relativePath : `${relativePath}#${index}`,
+          transform: hook,
+        });
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -160,14 +187,24 @@ export async function validateHookDirectory(directory: string): Promise<Validati
     }
   }
 
+  const hookValidation = validateLoadedHooks(loadedHooks, discovery.supportedFiles.length);
+
   return {
-    valid: issues.every((issue) => issue.level !== "error"),
-    issues,
-    hookCount,
+    valid: [...issues, ...hookValidation.issues].every((issue) => issue.level !== "error"),
+    issues: [...issues, ...hookValidation.issues],
+    hookCount: hookValidation.hookCount,
     fileCount: discovery.supportedFiles.length,
   };
 }
 
+export function validateTransformShape(transform: unknown, source: string) {
+  return validateHookShape(transform, source);
+}
+
+export function isProxyHook(value: unknown): value is ProxyHook {
+  return validateHookShape(value, "hook").every((issue) => issue.level !== "error");
+}
+
 export function isProxyTransform(value: unknown): value is ProxyTransform {
-  return validateTransformShape(value, "transform").every((issue) => issue.level !== "error");
+  return isProxyHook(value);
 }

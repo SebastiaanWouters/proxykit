@@ -24,7 +24,7 @@ afterEach(async () => {
 });
 
 describe("hook validation", () => {
-  test("validateTransformShape reports invalid transform fields", () => {
+  test("validateTransformShape reports invalid hook fields", () => {
     expect(
       validateTransformShape(
         {
@@ -40,12 +40,12 @@ describe("hook validation", () => {
       {
         level: "error",
         path: "bad.ts#0",
-        message: "Transform must define a non-empty string name.",
+        message: "Hook must define a non-empty string name.",
       },
       {
         level: "error",
         path: "bad.ts#0",
-        message: "Transform must define a transform(context) function.",
+        message: "Hook must define a transform(context) function.",
       },
       {
         level: "error",
@@ -100,7 +100,7 @@ describe("hook validation", () => {
     });
   });
 
-  test("duplicate transform names fail validation", async () => {
+  test("duplicate hook names fail validation", async () => {
     const directory = await createTempDir();
 
     await writeFile(
@@ -115,7 +115,7 @@ describe("hook validation", () => {
     const result = await validateHookDirectory(directory);
 
     expect(result.valid).toBe(false);
-    expect(result.issues.some((issue) => issue.message.includes("Duplicate transform name"))).toBe(true);
+    expect(result.issues.some((issue) => issue.message.includes("Duplicate hook name"))).toBe(true);
   });
 
   test("json transforms without requestMatch only warn", async () => {
@@ -137,7 +137,7 @@ describe("hook validation", () => {
       level: "warning",
       path: "json.ts",
       message:
-        "JSON response transforms should define requestMatch(...) to avoid conservative match-all prefetch behavior.",
+        "JSON response hooks should define requestMatch(...) to avoid conservative match-all prefetch behavior.",
     });
   });
 });

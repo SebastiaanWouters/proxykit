@@ -1,10 +1,11 @@
 import type { LoadedHook } from "./loader";
 import type {
-  JsonResponseTransform,
+  JsonResponseHook,
   ParsedResponseContext,
   RequestContext,
+  RequestHook,
   ResponseContext,
-  ResponseTransform,
+  ResponseHook,
 } from "./types";
 
 export interface RuntimeHookError {
@@ -17,16 +18,33 @@ export interface RuntimeHookError {
 export interface JsonHookCandidate {
   name: string;
   path: string;
-  transform: JsonResponseTransform<unknown>;
+  transform: JsonResponseHook<unknown>;
+}
+
+export interface RequestRuntimeHook {
+  name: string;
+  path: string;
+  transform: RequestHook;
 }
 
 export interface TransformRuntimeHooks {
+  requestHooks: RequestRuntimeHook[];
   responseTransforms: Array<{
     name: string;
     path: string;
-    transform: ResponseTransform;
+    transform: ResponseHook;
   }>;
   jsonResponseTransforms: JsonHookCandidate[];
+}
+
+export interface RequestHookRunResult {
+  requestContext: RequestContext;
+  metadata: {
+    matchedHookNames: string[];
+    appliedHookNames: string[];
+    skippedHookNames: string[];
+    errors: RuntimeHookError[];
+  };
 }
 
 export interface TransformPreflightResult {
@@ -51,10 +69,24 @@ function toErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
 
+function getHookKind(hook: RequestHook | ResponseHook | JsonResponseHook<unknown>) {
+  const maybeTaggedHook = hook as unknown as Record<string, unknown>;
+
+  if (typeof maybeTaggedHook.__proxykitKind === "string") {
+    return maybeTaggedHook.__proxykitKind;
+  }
+
+  if ("parse" in hook) {
+    return "json-response";
+  }
+
+  return "response";
+}
+
 function isJsonResponseTransform(
-  transform: ResponseTransform | JsonResponseTransform<unknown>,
-): transform is JsonResponseTransform<unknown> {
-  return "parse" in transform;
+  transform: RequestHook | ResponseHook | JsonResponseHook<unknown>,
+): transform is JsonResponseHook<unknown> {
+  return getHookKind(transform) === "json-response";
 }
 
 function isJsonContentType(contentType: string | null) {
@@ -66,11 +98,29 @@ function isJsonContentType(contentType: string | null) {
   return normalized === "application/json" || normalized.endsWith("+json");
 }
 
+async function matchesRequestPhase(
+  hook: RequestRuntimeHook,
+  context: RequestContext,
+  errors: RuntimeHookError[],
+) {
+  try {
+    return await hook.transform.match?.(context) ?? true;
+  } catch (error) {
+    errors.push({
+      name: hook.name,
+      path: hook.path,
+      phase: "match",
+      message: toErrorMessage(error),
+    });
+    return false;
+  }
+}
+
 async function matchesResponsePhase(
   hook: {
     name: string;
     path: string;
-    transform: ResponseTransform | JsonResponseTransform<unknown>;
+    transform: ResponseHook | JsonResponseHook<unknown>;
   },
   context: ResponseContext,
   errors: RuntimeHookError[],
@@ -89,6 +139,7 @@ async function matchesResponsePhase(
 }
 
 export function createTransformRuntimeHooks(hooks: LoadedHook[]): TransformRuntimeHooks {
+  const requestHooks: TransformRuntimeHooks["requestHooks"] = [];
   const responseTransforms: TransformRuntimeHooks["responseTransforms"] = [];
   const jsonResponseTransforms: TransformRuntimeHooks["jsonResponseTransforms"] = [];
 
@@ -102,16 +153,87 @@ export function createTransformRuntimeHooks(hooks: LoadedHook[]): TransformRunti
       continue;
     }
 
+    if (getHookKind(hook.transform) === "request") {
+      requestHooks.push({
+        name: hook.transform.name,
+        path: hook.path,
+        transform: hook.transform as RequestHook,
+      });
+      continue;
+    }
+
     responseTransforms.push({
       name: hook.transform.name,
       path: hook.path,
-      transform: hook.transform,
+      transform: hook.transform as ResponseHook,
     });
   }
 
   return {
+    requestHooks,
     responseTransforms,
     jsonResponseTransforms,
+  };
+}
+
+export async function applyRequestHooks(
+  requestContext: RequestContext,
+  hooks: TransformRuntimeHooks,
+): Promise<RequestHookRunResult> {
+  const matchedHookNames: string[] = [];
+  const appliedHookNames: string[] = [];
+  const skippedHookNames: string[] = [];
+  const errors: RuntimeHookError[] = [];
+
+  let currentContext = requestContext;
+
+  for (const hook of hooks.requestHooks) {
+    const matches = await matchesRequestPhase(hook, currentContext, errors);
+
+    if (!matches) {
+      skippedHookNames.push(hook.name);
+      continue;
+    }
+
+    matchedHookNames.push(hook.name);
+
+    try {
+      const nextRequest = await hook.transform.transform(currentContext);
+
+      if (!nextRequest) {
+        skippedHookNames.push(hook.name);
+        continue;
+      }
+
+      const nextRequestUrl = new URL(nextRequest.url);
+      currentContext = {
+        ...currentContext,
+        request: nextRequest,
+        upstreamUrl: new URL(
+          nextRequestUrl.pathname + nextRequestUrl.search,
+          currentContext.upstreamUrl,
+        ),
+      };
+      appliedHookNames.push(hook.name);
+    } catch (error) {
+      errors.push({
+        name: hook.name,
+        path: hook.path,
+        phase: "transform",
+        message: toErrorMessage(error),
+      });
+      skippedHookNames.push(hook.name);
+    }
+  }
+
+  return {
+    requestContext: currentContext,
+    metadata: {
+      matchedHookNames,
+      appliedHookNames,
+      skippedHookNames,
+      errors,
+    },
   };
 }
 

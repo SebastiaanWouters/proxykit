@@ -14,7 +14,15 @@ export interface ParsedResponseContext<TBody> extends ResponseContext {
 
 export type Parser<T> = (value: unknown) => T;
 
-export interface ResponseTransform {
+export interface RequestHook {
+  readonly name: string;
+  match?(context: RequestContext): boolean | Promise<boolean>;
+  transform(
+    context: RequestContext,
+  ): Request | undefined | Promise<Request | undefined>;
+}
+
+export interface ResponseHook {
   readonly name: string;
   match?(context: ResponseContext): boolean | Promise<boolean>;
   transform(
@@ -22,7 +30,7 @@ export interface ResponseTransform {
   ): Response | undefined | Promise<Response | undefined>;
 }
 
-export interface JsonResponseTransform<TBody> {
+export interface JsonResponseHook<TBody> {
   readonly name: string;
   requestMatch?(context: RequestContext): boolean | Promise<boolean>;
   match?(context: ResponseContext): boolean | Promise<boolean>;
@@ -32,4 +40,8 @@ export interface JsonResponseTransform<TBody> {
   ): Response | undefined | Promise<Response | undefined>;
 }
 
-export type ProxyTransform = ResponseTransform | JsonResponseTransform<unknown>;
+export type ProxyHook = RequestHook | ResponseHook | JsonResponseHook<unknown>;
+
+export type ResponseTransform = ResponseHook;
+export type JsonResponseTransform<TBody> = JsonResponseHook<TBody>;
+export type ProxyTransform = ProxyHook;

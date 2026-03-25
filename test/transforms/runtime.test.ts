@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { replaceResponse } from "../../src/transforms/helpers";
+import { defineRequestHook } from "../../src/transforms/define";
+import { replaceRequest, replaceResponse } from "../../src/transforms/helpers";
 import {
+  applyRequestHooks,
   applyResponseTransforms,
   createTransformRuntimeHooks,
   evaluateTransformPreflight,
@@ -8,6 +10,42 @@ import {
 import type { ParsedResponseContext, ResponseContext } from "../../src/transforms/types";
 
 describe("transform runtime", () => {
+  test("applies request hooks before upstream fetch", async () => {
+    const hooks = createTransformRuntimeHooks([
+      {
+        path: "request.ts",
+        transform: defineRequestHook({
+          name: "rewrite-request",
+          transform: ({ request }) => replaceRequest(request, {
+            url: "http://proxy.local/api/rewritten?page=2",
+            method: "POST",
+            headers: {
+              ...Object.fromEntries(request.headers.entries()),
+              "x-added": "yes",
+            },
+            body: "updated",
+          }),
+        }),
+      },
+    ]);
+    const request = new Request("http://proxy.local/api/original?page=1");
+    const requestContext = {
+      requestId: "req-0",
+      request,
+      upstreamUrl: new URL("http://upstream.local/api/original?page=1"),
+    };
+
+    const result = await applyRequestHooks(requestContext, hooks);
+
+    expect(result.requestContext.request.method).toBe("POST");
+    expect(result.requestContext.request.headers.get("x-added")).toBe("yes");
+    expect(result.requestContext.upstreamUrl.toString()).toBe(
+      "http://upstream.local/api/rewritten?page=2",
+    );
+    expect(await result.requestContext.request.text()).toBe("updated");
+    expect(result.metadata.appliedHookNames).toEqual(["rewrite-request"]);
+  });
+
   test("applies metadata-only response transforms without body inspection", async () => {
     const hooks = createTransformRuntimeHooks([
       {

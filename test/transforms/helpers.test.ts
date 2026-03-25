@@ -1,5 +1,19 @@
 import { describe, expect, test } from "bun:test";
-import { replaceResponse } from "../../src/transforms/helpers";
+import { replaceRequest, replaceResponse } from "../../src/transforms/helpers";
+
+describe("replaceRequest", () => {
+  test("drops the existing body when method changes to GET without explicit body override", async () => {
+    const original = new Request("http://proxy.local/items", {
+      method: "POST",
+      body: "payload",
+    });
+
+    const replaced = replaceRequest(original, { method: "GET" });
+
+    expect(replaced.method).toBe("GET");
+    expect(await replaced.text()).toBe("");
+  });
+});
 
 describe("replaceResponse", () => {
   test("supports explicitly clearing the body with null", async () => {
