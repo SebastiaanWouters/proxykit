@@ -46,6 +46,44 @@ describe("transform runtime", () => {
     expect(result.metadata.appliedHookNames).toEqual(["rewrite-request"]);
   });
 
+  test("rejects request hooks that try to change origin", async () => {
+    const hooks = createTransformRuntimeHooks([
+      {
+        path: "request.ts",
+        transform: defineRequestHook({
+          name: "rewrite-origin",
+          transform: ({ request }) => replaceRequest(request, {
+            url: "http://other-proxy.local/api/rewritten?page=2",
+          }),
+        }),
+      },
+    ]);
+    const request = new Request("http://proxy.local/api/original?page=1");
+    const requestContext = {
+      requestId: "req-0b",
+      request,
+      upstreamUrl: new URL("http://upstream.local/api/original?page=1"),
+    };
+
+    const result = await applyRequestHooks(requestContext, hooks);
+
+    expect(result.requestContext.request.url).toBe(request.url);
+    expect(result.requestContext.upstreamUrl.toString()).toBe(
+      "http://upstream.local/api/original?page=1",
+    );
+    expect(result.metadata.appliedHookNames).toEqual([]);
+    expect(result.metadata.skippedHookNames).toEqual(["rewrite-origin"]);
+    expect(result.metadata.errors).toEqual([
+      {
+        name: "rewrite-origin",
+        path: "request.ts",
+        phase: "transform",
+        message:
+          "Request hooks may rewrite path, query, headers, method, and body, but may not change origin.",
+      },
+    ]);
+  });
+
   test("applies metadata-only response transforms without body inspection", async () => {
     const hooks = createTransformRuntimeHooks([
       {
@@ -141,6 +179,167 @@ describe("transform runtime", () => {
     expect(result.metadata.matchedHookNames).toEqual(["empty-items-to-404"]);
     expect(result.metadata.appliedHookNames).toEqual(["empty-items-to-404"]);
     expect(result.metadata.bodyInspected).toBe(true);
+  });
+
+  test("sequential json hooks observe the latest response body", async () => {
+    const hooks = createTransformRuntimeHooks([
+      {
+        path: "json-first.ts",
+        transform: {
+          name: "add-items",
+          parse(value) {
+            return value as { items?: string[] };
+          },
+          transform: ({ body, response }: ParsedResponseContext<{ items?: string[] }>) => replaceResponse(response, {
+            headers: new Headers(response.headers),
+            body: JSON.stringify({
+              ...body,
+              items: ["created"],
+            }),
+          }),
+        },
+      },
+      {
+        path: "json-second.ts",
+        transform: {
+          name: "items-to-status",
+          parse(value) {
+            return value as { items?: string[] };
+          },
+          transform: ({ body, response }: ParsedResponseContext<{ items?: string[] }>) => replaceResponse(response, {
+            headers: new Headers(response.headers),
+            body: JSON.stringify({
+              itemCount: body.items?.length ?? 0,
+            }),
+          }),
+        },
+      },
+    ]);
+    const request = new Request("http://proxy.local/api/items");
+    const requestContext = {
+      requestId: "req-2b",
+      request,
+      upstreamUrl: new URL("http://upstream.local/api/items"),
+    };
+    const preflight = await evaluateTransformPreflight(requestContext, hooks);
+    const result = await applyResponseTransforms({
+      requestContext,
+      upstreamResponse: new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { "content-type": "application/json; charset=utf-8" },
+      }),
+      hooks,
+      preflight,
+    });
+
+    expect(await result.response.json()).toEqual({ itemCount: 1 });
+    expect(result.metadata.appliedHookNames).toEqual(["add-items", "items-to-status"]);
+  });
+
+  test("json hooks skip downstream json parsing after content-type changes away from json", async () => {
+    const hooks = createTransformRuntimeHooks([
+      {
+        path: "json-first.ts",
+        transform: {
+          name: "to-text",
+          parse(value) {
+            return value as { ok: boolean };
+          },
+          transform: ({ response }: ParsedResponseContext<{ ok: boolean }>) => replaceResponse(response, {
+            headers: {
+              "content-type": "text/plain; charset=utf-8",
+            },
+            body: "plain-text",
+          }),
+        },
+      },
+      {
+        path: "json-second.ts",
+        transform: {
+          name: "never-runs-after-text",
+          parse(value) {
+            return value as { ok: boolean };
+          },
+          transform: () => new Response("changed"),
+        },
+      },
+    ]);
+    const request = new Request("http://proxy.local/api/items");
+    const requestContext = {
+      requestId: "req-2c",
+      request,
+      upstreamUrl: new URL("http://upstream.local/api/items"),
+    };
+    const preflight = await evaluateTransformPreflight(requestContext, hooks);
+    const result = await applyResponseTransforms({
+      requestContext,
+      upstreamResponse: new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { "content-type": "application/json; charset=utf-8" },
+      }),
+      hooks,
+      preflight,
+    });
+
+    expect(await result.response.text()).toBe("plain-text");
+    expect(result.metadata.appliedHookNames).toEqual(["to-text"]);
+    expect(result.metadata.skippedHookNames).toContain("never-runs-after-text");
+    expect(result.metadata.errors).toEqual([]);
+  });
+
+  test("json hooks fail open when an earlier json hook produces invalid json", async () => {
+    const hooks = createTransformRuntimeHooks([
+      {
+        path: "json-first.ts",
+        transform: {
+          name: "break-json",
+          parse(value) {
+            return value as { ok: boolean };
+          },
+          transform: ({ response }: ParsedResponseContext<{ ok: boolean }>) => replaceResponse(response, {
+            headers: new Headers(response.headers),
+            body: "not-json",
+          }),
+        },
+      },
+      {
+        path: "json-second.ts",
+        transform: {
+          name: "never-parses",
+          parse(value) {
+            return value as { ok: boolean };
+          },
+          transform: () => new Response("changed"),
+        },
+      },
+    ]);
+    const request = new Request("http://proxy.local/api/items");
+    const requestContext = {
+      requestId: "req-2d",
+      request,
+      upstreamUrl: new URL("http://upstream.local/api/items"),
+    };
+    const preflight = await evaluateTransformPreflight(requestContext, hooks);
+    const result = await applyResponseTransforms({
+      requestContext,
+      upstreamResponse: new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { "content-type": "application/json; charset=utf-8" },
+      }),
+      hooks,
+      preflight,
+    });
+
+    expect(await result.response.text()).toBe("not-json");
+    expect(result.metadata.appliedHookNames).toEqual(["break-json"]);
+    expect(result.metadata.skippedHookNames).toContain("never-parses");
+    expect(result.metadata.errors).toHaveLength(1);
+    expect(result.metadata.errors[0]).toMatchObject({
+      name: "never-parses",
+      path: "json-second.ts",
+      phase: "jsonParse",
+    });
+    expect(result.metadata.errors[0]?.message).toContain("JSON Parse error");
   });
 
   test("skips json hooks when request preflight finds no candidates", async () => {

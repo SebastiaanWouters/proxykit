@@ -98,6 +98,11 @@ function isJsonContentType(contentType: string | null) {
   return normalized === "application/json" || normalized.endsWith("+json");
 }
 
+async function parseJsonResponseBody(response: Response) {
+  const rawBody = await response.clone().text();
+  return JSON.parse(rawBody);
+}
+
 async function matchesRequestPhase(
   hook: RequestRuntimeHook,
   context: RequestContext,
@@ -206,6 +211,18 @@ export async function applyRequestHooks(
       }
 
       const nextRequestUrl = new URL(nextRequest.url);
+
+      if (nextRequestUrl.origin !== new URL(currentContext.request.url).origin) {
+        errors.push({
+          name: hook.name,
+          path: hook.path,
+          phase: "transform",
+          message: "Request hooks may rewrite path, query, headers, method, and body, but may not change origin.",
+        });
+        skippedHookNames.push(hook.name);
+        continue;
+      }
+
       currentContext = {
         ...currentContext,
         request: nextRequest,
@@ -355,37 +372,27 @@ export async function applyResponseTransforms({
     };
   }
 
-  let parsedBody: unknown;
+  for (const hook of matchingJsonHooks) {
+    if (!isJsonContentType(response.headers.get("content-type"))) {
+      skippedHookNames.push(hook.name);
+      continue;
+    }
 
-  try {
-    const rawBody = await response.clone().text();
-    parsedBody = JSON.parse(rawBody);
-  } catch (error) {
-    const message = toErrorMessage(error);
-    for (const hook of matchingJsonHooks) {
+    let parsedBody: unknown;
+
+    try {
+      parsedBody = await parseJsonResponseBody(response);
+    } catch (error) {
       errors.push({
         name: hook.name,
         path: hook.path,
         phase: "jsonParse",
-        message,
+        message: toErrorMessage(error),
       });
       skippedHookNames.push(hook.name);
+      continue;
     }
 
-    return {
-      response,
-      metadata: {
-        requestCandidateHookNames,
-        matchedHookNames,
-        appliedHookNames,
-        skippedHookNames,
-        bodyInspected: true,
-        errors,
-      },
-    };
-  }
-
-  for (const hook of matchingJsonHooks) {
     let body: unknown;
 
     try {
