@@ -82,9 +82,9 @@ For now, the automated release path is Linux-only and runs on `ubuntu-latest`.
 It can be triggered by:
 
 - a manual `workflow_dispatch`
-- pushing a tag that matches `proxykit-v*`
+- pushing a tag that matches `v*`
 
-For tag-driven releases, the workflow also verifies that the pushed tag exactly matches `proxykit-v<version>` from `packages/proxykit/package.json`.
+For tag-driven releases, the workflow also verifies that the pushed tag exactly matches `v<version>` from `packages/proxykit/package.json`.
 
 The workflow will:
 
