@@ -4,7 +4,14 @@ Config-first Bun reverse proxy with typed request/response hooks.
 
 ## Install
 
-In a consumer project:
+For runtime use, the primary V1 path is the standalone compiled CLI binary.
+Build it from this workspace package with:
+
+```bash
+bun run build:binary
+```
+
+If you also want the helper package for typed `proxykit.config.ts` and hook authoring in a consumer project:
 
 ```bash
 bun init -y
@@ -73,15 +80,24 @@ export default defineConfig({
 
 ## Commands
 
-Validate config and hooks:
+Primary runtime flow with the compiled binary:
+
+```bash
+./dist/compiled/proxykit validate --config /path/to/proxykit.config.ts
+./dist/compiled/proxykit serve --config /path/to/proxykit.config.ts
+```
+
+If the binary is on `PATH`, that becomes:
+
+```bash
+proxykit validate
+proxykit serve
+```
+
+For local package-manager execution in a consumer app, Bun's bin resolution still works:
 
 ```bash
 bunx proxykit validate
-```
-
-Run the proxy:
-
-```bash
 bunx proxykit serve
 ```
 
@@ -91,17 +107,16 @@ Run the source CLI in watch mode while developing this repo:
 bun run dev
 ```
 
-Create a publishable tarball from this workspace package:
+Build both the helper package output and the standalone runtime artifact for release preparation:
+
+```bash
+bun run build:release
+```
+
+Create a publishable tarball from this workspace package when you want to verify the helper package install flow. This is supporting validation, not the primary runtime distribution path:
 
 ```bash
 bun run build:pack
-```
-
-That tarball can be installed into a consumer app and exercised through the same local bin resolution path used by:
-
-```bash
-bunx proxykit validate
-bunx proxykit serve
 ```
 
 ## Public API
@@ -135,4 +150,4 @@ export default defineConfig({
 - Relative `hooksDir` and `logs.dir` paths resolve from the config file directory.
 - Missing `hooksDir` is valid and loads no hooks.
 - Logging uses `evlog` and is skipped entirely when `logs.enabled` is `false`.
-- `proxykit serve` and `proxykit validate` are the primary CLI commands.
+- `proxykit serve` and `proxykit validate` are the primary CLI commands, with the compiled binary as the preferred runtime distribution artifact.

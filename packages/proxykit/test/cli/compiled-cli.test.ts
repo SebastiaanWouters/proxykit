@@ -10,12 +10,13 @@ import {
 } from "./test-utils";
 
 const packageRoot = resolveFromImportMeta(import.meta.url, "../../");
+const workspaceRoot = resolveFromImportMeta(import.meta.url, "../../../../");
 let compiledReady: Promise<void> | undefined;
 
 async function ensureCompiledArtifacts() {
   compiledReady ??= (async () => {
     await Bun.$`bun run build`.cwd(packageRoot);
-    await Bun.$`bun run build:cli:compile`.cwd(packageRoot);
+    await Bun.$`bun run build:binary`.cwd(packageRoot);
   })();
 
   await compiledReady;
@@ -123,6 +124,48 @@ export default defineConfig({
       expect(await response.json()).toEqual({
         path: "/compiled-smoke",
         hookValue: "nested-local-dependency",
+      });
+    } finally {
+      await upstreamServer.stop(true);
+    }
+  }, 20_000);
+
+  test("compiled cli serves the workspace compile-config fixture app", async () => {
+    await ensureCompiledArtifacts();
+
+    const upstreamServer = Bun.serve({
+      port: 0,
+      fetch(request) {
+        return Response.json({
+          path: new URL(request.url).pathname,
+          hookValue: request.headers.get("x-hook-value"),
+        });
+      },
+    });
+    const proxyPort = await getFreePort();
+    const compiledCliPath = joinPath(packageRoot, "dist/compiled/proxykit");
+    const fixtureConfigPath = joinPath(workspaceRoot, "apps/compile-config/proxykit.config.ts");
+
+    try {
+      trackChildProcess(
+        Bun.spawn({
+          cmd: [compiledCliPath, "serve", "--config", fixtureConfigPath],
+          cwd: workspaceRoot,
+          env: {
+            ...process.env,
+            PROXYKIT_FIXTURE_TARGET: `http://127.0.0.1:${upstreamServer.port}`,
+            PROXYKIT_FIXTURE_PORT: String(proxyPort),
+          },
+          stdout: "pipe",
+          stderr: "pipe",
+        }),
+      );
+
+      const response = await waitForProxy(`http://127.0.0.1:${proxyPort}/fixture-smoke`);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({
+        path: "/fixture-smoke",
+        hookValue: "workspace-consumer",
       });
     } finally {
       await upstreamServer.stop(true);

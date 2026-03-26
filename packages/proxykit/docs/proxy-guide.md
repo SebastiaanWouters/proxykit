@@ -73,15 +73,32 @@ upstream request:  GET http://backend:3000/users?page=2
 
 ## CLI
 
-Validate config and hooks:
+The preferred V1 runtime artifact is the compiled binary.
+
+Build it from this workspace package with:
+
+```bash
+bun run build:binary
+```
+
+Then run it against a consumer config:
+
+```bash
+./dist/compiled/proxykit validate --config /path/to/proxykit.config.ts
+./dist/compiled/proxykit serve --config /path/to/proxykit.config.ts
+```
+
+If the binary is on `PATH`, that becomes:
+
+```bash
+proxykit validate
+proxykit serve
+```
+
+A locally installed helper package still supports normal Bun bin resolution in consumer apps:
 
 ```bash
 bunx proxykit validate
-```
-
-Run the proxy:
-
-```bash
 bunx proxykit serve
 ```
 
@@ -91,17 +108,16 @@ When developing this repo itself, use the watch-enabled source script:
 bun run dev
 ```
 
-To produce a publishable package tarball from this workspace package:
+To build both the helper package output and the standalone runtime artifact for release preparation:
+
+```bash
+bun run build:release
+```
+
+To produce a publishable package tarball from this workspace package for helper-package install verification:
 
 ```bash
 bun run build:pack
-```
-
-A consumer app that installs that tarball should still use the normal local-package execution flow:
-
-```bash
-bunx proxykit validate
-bunx proxykit serve
 ```
 
 ## Hook model
