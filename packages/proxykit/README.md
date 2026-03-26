@@ -11,7 +11,7 @@ curl -fsSL https://raw.githubusercontent.com/sebastiaanwouters/proxykit/master/s
 Pin a version:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/sebastiaanwouters/proxykit/master/scripts/install-proxykit.sh | PROXYKIT_VERSION=v0.1.0 bash
+curl -fsSL https://raw.githubusercontent.com/sebastiaanwouters/proxykit/master/scripts/install-proxykit.sh | PROXYKIT_VERSION=v0.2.0 bash
 ```
 
 By default this installs `proxykit` to `~/.local/bin`.

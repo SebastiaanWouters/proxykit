@@ -5,6 +5,7 @@ REPOSITORY="${PROXYKIT_REPOSITORY:-sebastiaanwouters/proxykit}"
 INSTALL_DIR="${PROXYKIT_INSTALL_DIR:-${HOME}/.local/bin}"
 REQUESTED_VERSION="${PROXYKIT_VERSION:-}"
 CURL_BIN="${CURL_BIN:-curl}"
+TMP_DIR=""
 
 log() {
   printf '%s\n' "$*"
@@ -17,6 +18,13 @@ fail() {
 
 need_cmd() {
   command -v "$1" >/dev/null 2>&1 || fail "Missing required command: $1"
+}
+
+cleanup() {
+  if [[ -n "${TMP_DIR:-}" && -d "${TMP_DIR}" ]]; then
+    rm -rf -- "${TMP_DIR}"
+    TMP_DIR=""
+  fi
 }
 
 latest_tag() {
@@ -60,7 +68,7 @@ archive_sha256() {
 }
 
 main() {
-  local os arch tag asset_base archive_name tmp_dir archive_path checksums_path archive_url checksums_url
+  local os arch tag asset_base archive_name archive_path checksums_path archive_url checksums_url
   local expected_sha actual_sha installed_path extracted_binary path_hint
 
   need_cmd "${CURL_BIN}"
@@ -89,11 +97,11 @@ main() {
   archive_url="https://github.com/${REPOSITORY}/releases/download/${tag}/${archive_name}"
   checksums_url="https://github.com/${REPOSITORY}/releases/download/${tag}/SHA256SUMS"
 
-  tmp_dir="$(mktemp -d)"
-  trap 'rm -rf "${tmp_dir}"' EXIT INT TERM
+  TMP_DIR="$(mktemp -d)"
+  trap cleanup EXIT INT TERM
 
-  archive_path="${tmp_dir}/${archive_name}"
-  checksums_path="${tmp_dir}/SHA256SUMS"
+  archive_path="${TMP_DIR}/${archive_name}"
+  checksums_path="${TMP_DIR}/SHA256SUMS"
 
   log "Installing proxykit ${tag} for linux-${arch}"
   log "Downloading ${archive_url}"
@@ -107,9 +115,9 @@ main() {
   [[ "${actual_sha}" == "${expected_sha}" ]] || fail "Checksum mismatch for ${archive_name}"
 
   mkdir -p "${INSTALL_DIR}"
-  tar -xzf "${archive_path}" -C "${tmp_dir}"
+  tar -xzf "${archive_path}" -C "${TMP_DIR}"
 
-  extracted_binary="${tmp_dir}/${asset_base}/proxykit"
+  extracted_binary="${TMP_DIR}/${asset_base}/proxykit"
   [[ -f "${extracted_binary}" ]] || fail "Expected binary not found in archive: ${extracted_binary}"
 
   installed_path="${INSTALL_DIR}/proxykit"
