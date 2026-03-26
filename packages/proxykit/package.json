@@ -6,7 +6,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/mariozechner/motis-proxy.git",
+    "url": "https://github.com/sebastiaanwouters/proxykit.git",
     "directory": "packages/proxykit"
   },
   "keywords": [

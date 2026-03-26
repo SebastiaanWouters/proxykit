@@ -1,25 +1,46 @@
 #!/usr/bin/env bun
+import packageJson from "../../package.json" with { type: "json" };
 import { loadConfig } from "../cli/load-config";
 import { normalizeRuntimeConfig } from "../runtime/config";
 import { startProxyServer } from "../runtime/server";
 import type { ValidationIssue } from "../transforms/validate";
 
+type CliCommand = "serve" | "validate" | "help" | "version";
+
 interface CliOptions {
-  command: "serve" | "validate";
+  command: CliCommand;
   configPath?: string;
   cwd?: string;
   stdout?: Pick<typeof console, "log" | "error">;
 }
 
+const CLI_VERSION = packageJson.version;
+
 function formatIssue(issue: ValidationIssue) {
   return `[${issue.level}] ${issue.path}: ${issue.message}`;
+}
+
+function usage() {
+  return [
+    `proxykit ${CLI_VERSION}`,
+    "Usage: proxykit <serve|validate> [--config path]",
+    "       proxykit <--help|--version>",
+  ].join("\n");
 }
 
 export function parseCliArgs(argv: string[]) {
   const [command, ...rest] = argv;
 
+  if (!command || command === "help" || command === "--help" || command === "-h") {
+    return { command: "help" } satisfies Pick<CliOptions, "command">;
+  }
+
+  if (command === "version" || command === "--version" || command === "-v") {
+    return { command: "version" } satisfies Pick<CliOptions, "command">;
+  }
+
   if (command !== "serve" && command !== "validate") {
-    throw new Error("Usage: proxykit <serve|validate> [--config path]");
+    throw new Error(usage());
   }
 
   let configPath: string | undefined;
@@ -48,6 +69,17 @@ export function parseCliArgs(argv: string[]) {
 
 export async function runCli(options: CliOptions) {
   const stdout = options.stdout ?? console;
+
+  if (options.command === "help") {
+    stdout.log(usage());
+    return 0;
+  }
+
+  if (options.command === "version") {
+    stdout.log(`proxykit ${CLI_VERSION}`);
+    return 0;
+  }
+
   const loadedConfig = await loadConfig({
     cwd: options.cwd,
     configPath: options.configPath,

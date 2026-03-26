@@ -2,6 +2,23 @@
 
 `proxykit` ships as a compiled CLI binary.
 
+## Install
+
+Latest Linux binary:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sebastiaanwouters/proxykit/main/scripts/install-proxykit.sh | bash
+```
+
+Specific version:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sebastiaanwouters/proxykit/main/scripts/install-proxykit.sh | PROXYKIT_VERSION=v0.1.0 bash
+```
+
+The installer currently supports Linux x64 and installs to `~/.local/bin` by default.
+Override with `PROXYKIT_INSTALL_DIR=/your/bin/dir`.
+
 ## Local release build
 
 From the workspace root:

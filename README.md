@@ -1,4 +1,4 @@
-# motis-proxy workspace
+# proxykit workspace
 
 Workspace for `proxykit` and its consumer fixtures.
 
@@ -23,3 +23,9 @@ bun run app:compile-config
 - `bun run binary` builds the standalone CLI at `packages/proxykit/dist/compiled/proxykit`
 - `bun run release` builds `packages/proxykit/dist/release/` with the binary, `.tar.gz`, `SHA256SUMS`, and `manifest.json`
 - `.github/workflows/proxykit-release.yml` automates the Linux release flow on `v*` tags
+
+## Install
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sebastiaanwouters/proxykit/main/scripts/install-proxykit.sh | bash
+```

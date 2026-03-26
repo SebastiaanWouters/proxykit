@@ -2,6 +2,21 @@
 
 Config-first Bun reverse proxy with typed request and response hooks.
 
+## Install the Linux binary
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sebastiaanwouters/proxykit/main/scripts/install-proxykit.sh | bash
+```
+
+Pin a version:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sebastiaanwouters/proxykit/main/scripts/install-proxykit.sh | PROXYKIT_VERSION=v0.1.0 bash
+```
+
+By default this installs `proxykit` to `~/.local/bin`.
+Set `PROXYKIT_INSTALL_DIR` to choose a different location.
+
 ## Install for authoring
 
 Install `proxykit` in a consumer project when you want typed `proxykit.config.ts` and hook files:
@@ -78,6 +93,7 @@ Then run:
 If the binary is on `PATH`:
 
 ```bash
+proxykit --version
 proxykit validate
 proxykit serve
 ```

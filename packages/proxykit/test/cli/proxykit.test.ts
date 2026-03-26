@@ -34,6 +34,38 @@ describe("proxykit cli", () => {
     });
   });
 
+  test("parseCliArgs supports help and version aliases", () => {
+    expect(parseCliArgs([])).toEqual({ command: "help" });
+    expect(parseCliArgs(["--help"])).toEqual({ command: "help" });
+    expect(parseCliArgs(["--version"])).toEqual({ command: "version" });
+  });
+
+  test("runCli help and version do not require a config", async () => {
+    const helpLines: string[] = [];
+    const versionLines: string[] = [];
+
+    const helpExitCode = await runCli({
+      command: "help",
+      stdout: {
+        log: (line) => helpLines.push(line),
+        error: (line) => helpLines.push(`ERR:${line}`),
+      },
+    });
+    const versionExitCode = await runCli({
+      command: "version",
+      stdout: {
+        log: (line) => versionLines.push(line),
+        error: (line) => versionLines.push(`ERR:${line}`),
+      },
+    });
+
+    expect(helpExitCode).toBe(0);
+    expect(versionExitCode).toBe(0);
+    expect(helpLines.some((line) => line.includes("Usage: proxykit <serve|validate>"))).toBe(true);
+    expect(versionLines).toHaveLength(1);
+    expect(versionLines[0]).toMatch(/^proxykit \d+\.\d+\.\d+/u);
+  });
+
   test("runCli validate reports success for a valid config", async () => {
     const directory = await createTempDir();
     const lines: string[] = [];
