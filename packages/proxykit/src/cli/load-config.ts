@@ -2,7 +2,7 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import type { ProxykitConfig } from "../public/config";
 import { importExternalModule } from "../runtime/module-loader";
 
-const supportedConfigNames = [
+export const supportedConfigNames = [
   "proxykit.config.ts",
   "proxykit.config.js",
   "proxykit.config.mjs",

@@ -11,7 +11,7 @@ curl -fsSL https://raw.githubusercontent.com/sebastiaanwouters/proxykit/master/s
 Pin a version:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/sebastiaanwouters/proxykit/master/scripts/install-proxykit.sh | PROXYKIT_VERSION=v0.2.0 bash
+curl -fsSL https://raw.githubusercontent.com/sebastiaanwouters/proxykit/master/scripts/install-proxykit.sh | PROXYKIT_VERSION=v0.2.1 bash
 ```
 
 By default this installs `proxykit` to `~/.local/bin`.
@@ -25,6 +25,14 @@ Install `proxykit` in a consumer project when you want typed `proxykit.config.ts
 bun init -y
 bun add -d typescript proxykit
 ```
+
+Create a starter config in the current directory:
+
+```bash
+proxykit init
+```
+
+That writes a minimal `proxykit.config.ts` with a commented `target` example and leaves optional settings like `server`, `logs`, and `hooksDir` out until you actually need them.
 
 ## `proxykit.config.ts`
 
@@ -94,6 +102,7 @@ If the binary is on `PATH`:
 
 ```bash
 proxykit --version
+proxykit init
 proxykit validate
 proxykit serve
 ```

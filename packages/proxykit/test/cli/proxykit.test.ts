@@ -34,10 +34,11 @@ describe("proxykit cli", () => {
     });
   });
 
-  test("parseCliArgs supports help and version aliases", () => {
+  test("parseCliArgs supports help, version, and init", () => {
     expect(parseCliArgs([])).toEqual({ command: "help" });
     expect(parseCliArgs(["--help"])).toEqual({ command: "help" });
     expect(parseCliArgs(["--version"])).toEqual({ command: "version" });
+    expect(parseCliArgs(["init"])).toEqual({ command: "init" });
   });
 
   test("runCli help and version do not require a config", async () => {
@@ -62,8 +63,57 @@ describe("proxykit cli", () => {
     expect(helpExitCode).toBe(0);
     expect(versionExitCode).toBe(0);
     expect(helpLines.some((line) => line.includes("Usage: proxykit <serve|validate>"))).toBe(true);
+    expect(helpLines.some((line) => line.includes("proxykit init"))).toBe(true);
     expect(versionLines).toHaveLength(1);
     expect(versionLines[0]).toMatch(/^proxykit \d+\.\d+\.\d+/u);
+  });
+
+  test("runCli init creates a minimal config in cwd", async () => {
+    const directory = await createTempDir();
+    const lines: string[] = [];
+
+    const exitCode = await runCli({
+      command: "init",
+      cwd: directory,
+      stdout: {
+        log: (line) => lines.push(line),
+        error: (line) => lines.push(`ERR:${line}`),
+      },
+    });
+
+    const configPath = `${directory}/proxykit.config.ts`;
+    const configContents = await Bun.file(configPath).text();
+
+    expect(exitCode).toBe(0);
+    expect(lines).toEqual([`Created ${configPath}`]);
+    expect(configContents).toContain('import { defineConfig } from "proxykit";');
+    expect(configContents).toContain('target: "http://127.0.0.1:3000"');
+    expect(configContents).toContain("Change this to the upstream origin you want to proxy to.");
+    expect(configContents).toContain("proxykit listens on port 9642 by default.");
+    expect(configContents.includes("hooksDir:")).toBe(false);
+    expect(configContents.includes("logs:")).toBe(false);
+    expect(configContents.includes("server:")).toBe(false);
+  });
+
+  test("runCli init refuses to overwrite an existing config", async () => {
+    const directory = await createTempDir();
+    const lines: string[] = [];
+    const existingConfigPath = `${directory}/proxykit.config.js`;
+
+    await writeFile(existingConfigPath, "export default { target: \"http://localhost:3000\" };\n");
+
+    const exitCode = await runCli({
+      command: "init",
+      cwd: directory,
+      stdout: {
+        log: (line) => lines.push(line),
+        error: (line) => lines.push(`ERR:${line}`),
+      },
+    });
+
+    expect(exitCode).toBe(1);
+    expect(lines).toEqual([`ERR:Refusing to overwrite existing config. Found: ${existingConfigPath}`]);
+    expect(await Bun.file(`${directory}/proxykit.config.ts`).exists()).toBe(false);
   });
 
   test("runCli validate reports success for a valid config", async () => {

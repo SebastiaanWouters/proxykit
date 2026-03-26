@@ -91,9 +91,12 @@ Then run it against a consumer config:
 If the binary is on `PATH`, that becomes:
 
 ```bash
+proxykit init
 proxykit validate
 proxykit serve
 ```
+
+`proxykit init` writes a minimal `proxykit.config.ts` into the current working directory with a commented `target` example. It intentionally leaves optional settings out so the starting config stays small.
 
 When developing this repo itself, use the watch-enabled source script:
 
