@@ -21,6 +21,8 @@ bun run app:basic:validate
 bun run app:compile-config
 ```
 
+`bun run proxykit:build:release` now produces a current-platform release bundle under `packages/proxykit/dist/release/` with a versioned binary directory, `.tar.gz` archive, `SHA256SUMS`, and `manifest.json`.
+
 ## Workspace pattern
 
 The workspace root delegates package-owned commands with Bun filters.

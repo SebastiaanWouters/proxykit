@@ -52,7 +52,7 @@
     "build": "tsdown",
     "build:binary": "bun build src/bin/proxykit.ts --compile --outfile dist/compiled/proxykit",
     "build:cli:compile": "bun run build:binary",
-    "build:release": "bun run build && bun run build:binary",
+    "build:release": "bun scripts/build-release.ts",
     "clean": "rm -rf dist .tmp",
     "prepack": "bun run build"
   },

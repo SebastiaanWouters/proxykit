@@ -100,12 +100,20 @@ Run the source CLI in watch mode while developing this repo:
 bun run dev
 ```
 
-Build both the helper package output and the standalone runtime artifact for release preparation:
+Build both the helper package output and a release-ready standalone runtime artifact bundle:
 
 ```bash
 bun run build:release
 ```
 
+That command writes release assets under `dist/release/`, including:
+
+- a versioned directory containing the compiled `proxykit` binary
+- a `.tar.gz` archive for the current platform
+- `SHA256SUMS`
+- `manifest.json`
+
+See `docs/release.md` for the current release artifact layout.
 
 ## Public API
 

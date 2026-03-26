@@ -101,12 +101,14 @@ When developing this repo itself, use the watch-enabled source script:
 bun run dev
 ```
 
-To build both the helper package output and the standalone runtime artifact for release preparation:
+To build both the helper package output and a release-ready standalone runtime artifact bundle:
 
 ```bash
 bun run build:release
 ```
 
+This writes a current-platform release bundle under `dist/release/` with a versioned binary directory, `.tar.gz` archive, `SHA256SUMS`, and `manifest.json`.
+See `./release.md` for the artifact layout.
 
 ## Hook model
 
