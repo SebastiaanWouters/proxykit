@@ -17,7 +17,6 @@ bun run check
 bun run dev
 bun run proxykit:build:binary
 bun run proxykit:build:release
-bun run proxykit:pack
 bun run app:basic:validate
 bun run app:compile-config
 ```

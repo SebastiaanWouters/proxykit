@@ -95,13 +95,6 @@ proxykit validate
 proxykit serve
 ```
 
-A locally installed helper package still supports normal Bun bin resolution in consumer apps:
-
-```bash
-bunx proxykit validate
-bunx proxykit serve
-```
-
 When developing this repo itself, use the watch-enabled source script:
 
 ```bash
@@ -114,11 +107,6 @@ To build both the helper package output and the standalone runtime artifact for 
 bun run build:release
 ```
 
-To produce a publishable package tarball from this workspace package for helper-package install verification:
-
-```bash
-bun run build:pack
-```
 
 ## Hook model
 

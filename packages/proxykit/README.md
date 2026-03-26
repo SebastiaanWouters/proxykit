@@ -94,13 +94,6 @@ proxykit validate
 proxykit serve
 ```
 
-For local package-manager execution in a consumer app, Bun's bin resolution still works:
-
-```bash
-bunx proxykit validate
-bunx proxykit serve
-```
-
 Run the source CLI in watch mode while developing this repo:
 
 ```bash
@@ -113,11 +106,6 @@ Build both the helper package output and the standalone runtime artifact for rel
 bun run build:release
 ```
 
-Create a publishable tarball from this workspace package when you want to verify the helper package install flow. This is supporting validation, not the primary runtime distribution path:
-
-```bash
-bun run build:pack
-```
 
 ## Public API
 

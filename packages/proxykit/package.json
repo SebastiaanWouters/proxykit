@@ -53,8 +53,6 @@
     "build:binary": "bun build src/bin/proxykit.ts --compile --outfile dist/compiled/proxykit",
     "build:cli:compile": "bun run build:binary",
     "build:release": "bun run build && bun run build:binary",
-    "build:pack": "bun scripts/pack.ts",
-    "build:pack:dry-run": "bun scripts/pack.ts --dry-run",
     "clean": "rm -rf dist .tmp",
     "prepack": "bun run build"
   },
