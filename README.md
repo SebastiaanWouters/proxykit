@@ -23,6 +23,8 @@ bun run app:compile-config
 
 `bun run proxykit:build:release` now produces a current-platform release bundle under `packages/proxykit/dist/release/` with a versioned binary directory, `.tar.gz` archive, `SHA256SUMS`, and `manifest.json`.
 
+For repo automation, `.github/workflows/proxykit-release.yml` now builds Linux release artifacts from GitHub Actions and publishes GitHub Release assets on matching tag pushes. Multi-platform automation can be added later.
+
 ## Workspace pattern
 
 The workspace root delegates package-owned commands with Bun filters.

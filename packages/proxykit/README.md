@@ -113,7 +113,10 @@ That command writes release assets under `dist/release/`, including:
 - `SHA256SUMS`
 - `manifest.json`
 
-See `docs/release.md` for the current release artifact layout.
+This repo also includes GitHub Actions release automation via `.github/workflows/proxykit-release.yml`.
+For now, that automated path targets Linux runners only.
+
+See `docs/release.md` for the current release artifact layout and tag-driven workflow details.
 
 ## Public API
 

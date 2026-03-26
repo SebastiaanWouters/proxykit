@@ -57,6 +57,8 @@ Machine-readable metadata describing:
 
 ## Typical release flow
 
+### Local
+
 From the workspace root:
 
 ```bash
@@ -71,6 +73,27 @@ bun run build:release
 ```
 
 Then publish or upload the generated `dist/release/` contents for the target environment.
+
+### GitHub Actions automation
+
+This repo now includes `.github/workflows/proxykit-release.yml`.
+For now, the automated release path is Linux-only and runs on `ubuntu-latest`.
+
+It can be triggered by:
+
+- a manual `workflow_dispatch`
+- pushing a tag that matches `proxykit-v*`
+
+For tag-driven releases, the workflow also verifies that the pushed tag exactly matches `proxykit-v<version>` from `packages/proxykit/package.json`.
+
+The workflow will:
+
+1. install dependencies with Bun
+2. run `bun run --filter proxykit check`
+3. run `bun run --filter proxykit test`
+4. run `bun run proxykit:build:release`
+5. upload the generated `packages/proxykit/dist/release/` bundle as a workflow artifact
+6. on tag pushes, attach the `.tar.gz`, `SHA256SUMS`, and `manifest.json` files to a GitHub Release
 
 ## Custom output directory
 
