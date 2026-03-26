@@ -7,13 +7,13 @@
 Latest Linux binary:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/sebastiaanwouters/proxykit/main/scripts/install-proxykit.sh | bash
+curl -fsSL https://raw.githubusercontent.com/sebastiaanwouters/proxykit/master/scripts/install-proxykit.sh | bash
 ```
 
 Specific version:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/sebastiaanwouters/proxykit/main/scripts/install-proxykit.sh | PROXYKIT_VERSION=v0.1.0 bash
+curl -fsSL https://raw.githubusercontent.com/sebastiaanwouters/proxykit/master/scripts/install-proxykit.sh | PROXYKIT_VERSION=v0.1.0 bash
 ```
 
 The installer currently supports Linux x64 and installs to `~/.local/bin` by default.

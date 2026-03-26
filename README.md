@@ -27,5 +27,5 @@ bun run app:compile-config
 ## Install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/sebastiaanwouters/proxykit/main/scripts/install-proxykit.sh | bash
+curl -fsSL https://raw.githubusercontent.com/sebastiaanwouters/proxykit/master/scripts/install-proxykit.sh | bash
 ```

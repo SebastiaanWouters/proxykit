@@ -5,13 +5,13 @@ Config-first Bun reverse proxy with typed request and response hooks.
 ## Install the Linux binary
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/sebastiaanwouters/proxykit/main/scripts/install-proxykit.sh | bash
+curl -fsSL https://raw.githubusercontent.com/sebastiaanwouters/proxykit/master/scripts/install-proxykit.sh | bash
 ```
 
 Pin a version:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/sebastiaanwouters/proxykit/main/scripts/install-proxykit.sh | PROXYKIT_VERSION=v0.1.0 bash
+curl -fsSL https://raw.githubusercontent.com/sebastiaanwouters/proxykit/master/scripts/install-proxykit.sh | PROXYKIT_VERSION=v0.1.0 bash
 ```
 
 By default this installs `proxykit` to `~/.local/bin`.
