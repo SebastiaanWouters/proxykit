@@ -14,12 +14,12 @@
     "check:all": "bun run --filter proxykit lint && bun run --filter proxykit check && bun run --filter proxykit test",
     "clean": "bun run --filter proxykit clean",
     "dev": "bun run --filter proxykit dev",
-    "proxykit:validate": "bun run --filter proxykit validate",
-    "proxykit:serve": "bun run --filter proxykit serve",
-    "proxykit:build:binary": "bun run --filter proxykit build:binary",
-    "proxykit:build:release": "bun run --filter proxykit build:release",
-    "app:basic:validate": "bun run --filter proxykit build && bun run --filter proxykit validate -- --config ../../apps/basic/proxykit.config.ts",
-    "app:basic:serve": "bun run --filter proxykit build && bun run --filter proxykit serve -- --config ../../apps/basic/proxykit.config.ts",
-    "app:compile-config": "bun run --filter proxykit build && bun run --filter proxykit build:binary && cd packages/proxykit && ./dist/compiled/proxykit validate --config ../../apps/compile-config/proxykit.config.ts"
+    "serve": "bun run --filter proxykit serve",
+    "validate": "bun run --filter proxykit validate",
+    "binary": "bun run --filter proxykit build:binary",
+    "release": "bun run --filter proxykit build:release",
+    "app:basic:validate": "bun run build && bun run validate -- --config ../../apps/basic/proxykit.config.ts",
+    "app:basic:serve": "bun run build && bun run serve -- --config ../../apps/basic/proxykit.config.ts",
+    "app:compile-config": "bun run build && bun run binary && cd packages/proxykit && ./dist/compiled/proxykit validate --config ../../apps/compile-config/proxykit.config.ts"
   }
 }

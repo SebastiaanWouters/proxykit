@@ -1,24 +1,17 @@
 # proxykit
 
-Config-first Bun reverse proxy with typed request/response hooks.
+Config-first Bun reverse proxy with typed request and response hooks.
 
-## Install
+## Install for authoring
 
-For runtime use, the primary V1 path is the standalone compiled CLI binary.
-Build it from this workspace package with:
-
-```bash
-bun run build:binary
-```
-
-If you also want the helper package for typed `proxykit.config.ts` and hook authoring in a consumer project:
+Install `proxykit` in a consumer project when you want typed `proxykit.config.ts` and hook files:
 
 ```bash
 bun init -y
 bun add -d typescript proxykit
 ```
 
-## Create `proxykit.config.ts`
+## `proxykit.config.ts`
 
 ```ts
 import {
@@ -30,18 +23,6 @@ import {
 
 export default defineConfig({
   target: "http://localhost:3000",
-  server: {
-    port: 9642,
-    upstreamTimeoutMs: 30_000,
-    slowRequestMs: 1_000,
-    trustForwardHeaders: "auto",
-  },
-  logs: {
-    enabled: true,
-    dir: ".evlog/logs",
-    retention: 31,
-    pretty: false,
-  },
   hooks: [
     defineResponseHook<{ items: unknown[] }>({
       name: "empty-items-to-404",
@@ -65,7 +46,7 @@ export default defineConfig({
 });
 ```
 
-You can also load hooks from a directory:
+Or load hooks from a directory:
 
 ```ts
 import { defineConfig } from "proxykit";
@@ -78,45 +59,52 @@ export default defineConfig({
 
 `hooksDir` hooks load first in stable relative-path order, then explicit `hooks` are appended in config order.
 
-## Commands
+## Runtime
 
-Primary runtime flow with the compiled binary:
+The preferred runtime artifact is the compiled binary.
+Build it in this package with:
+
+```bash
+bun run build:binary
+```
+
+Then run:
 
 ```bash
 ./dist/compiled/proxykit validate --config /path/to/proxykit.config.ts
 ./dist/compiled/proxykit serve --config /path/to/proxykit.config.ts
 ```
 
-If the binary is on `PATH`, that becomes:
+If the binary is on `PATH`:
 
 ```bash
 proxykit validate
 proxykit serve
 ```
 
-Run the source CLI in watch mode while developing this repo:
+Use the source CLI only for local repo development:
 
 ```bash
 bun run dev
 ```
 
-Build both the helper package output and a release-ready standalone runtime artifact bundle:
+## Release
+
+Build the release bundle with:
 
 ```bash
 bun run build:release
 ```
 
-That command writes release assets under `dist/release/`, including:
+That writes `dist/release/` with:
 
-- a versioned directory containing the compiled `proxykit` binary
-- a `.tar.gz` archive for the current platform
+- a versioned binary directory
+- a `.tar.gz` archive
 - `SHA256SUMS`
 - `manifest.json`
 
-This repo also includes GitHub Actions release automation via `.github/workflows/proxykit-release.yml`.
-For now, that automated path targets Linux runners only.
-
-See `docs/release.md` for the current release artifact layout and tag-driven workflow details.
+Linux release automation lives in `.github/workflows/proxykit-release.yml` and runs on `v*` tags.
+See `docs/release.md` for details.
 
 ## Public API
 
@@ -145,8 +133,7 @@ export default defineConfig({
 
 ## Notes
 
-- `target` must be an origin only, for example `http://localhost:3000`.
-- Relative `hooksDir` and `logs.dir` paths resolve from the config file directory.
-- Missing `hooksDir` is valid and loads no hooks.
-- Logging uses `evlog` and is skipped entirely when `logs.enabled` is `false`.
-- `proxykit serve` and `proxykit validate` are the primary CLI commands, with the compiled binary as the preferred runtime distribution artifact.
+- `target` must be an origin such as `http://localhost:3000`
+- relative `hooksDir` and `logs.dir` paths resolve from the config file directory
+- missing `hooksDir` is valid
+- logging uses `evlog` and is skipped when `logs.enabled` is `false`

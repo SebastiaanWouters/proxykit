@@ -46,7 +46,7 @@ jobs:
           fi
 
       - name: Build Linux release bundle
-        run: bun run proxykit:build:release
+        run: bun run release
 
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@v4

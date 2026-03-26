@@ -1,33 +1,25 @@
 # motis-proxy workspace
 
-Workspace for the `proxykit` package and consumer apps.
+Workspace for `proxykit` and its consumer fixtures.
 
 ## Packages
 
-- `packages/proxykit` — publishable Bun reverse proxy package
-- `apps/basic` — basic consumer example
-- `apps/compile-config` — compiled CLI consumer example
+- `packages/proxykit` — the product package
+- `apps/basic` — basic consumer fixture
+- `apps/compile-config` — compiled-CLI consumer fixture
 
 ## Common commands
 
 ```bash
-bun run build
-bun run test
-bun run check
 bun run dev
-bun run proxykit:build:binary
-bun run proxykit:build:release
+bun run check
+bun run test
+bun run binary
+bun run release
 bun run app:basic:validate
 bun run app:compile-config
 ```
 
-`bun run proxykit:build:release` now produces a current-platform release bundle under `packages/proxykit/dist/release/` with a versioned binary directory, `.tar.gz` archive, `SHA256SUMS`, and `manifest.json`.
-
-For repo automation, `.github/workflows/proxykit-release.yml` now builds Linux release artifacts from GitHub Actions and publishes GitHub Release assets on matching tag pushes. Multi-platform automation can be added later.
-
-## Workspace pattern
-
-The workspace root delegates package-owned commands with Bun filters.
-For example, app config validation is routed through the `proxykit` workspace CLI instead of reaching into `node_modules` paths directly.
-
-For runtime distribution, the current direction is binary-first: build the standalone CLI with `bun run proxykit:build:binary` or `bun run proxykit:build:release`, then run that artifact against a consumer project's `proxykit.config.ts`.
+- `bun run binary` builds the standalone CLI at `packages/proxykit/dist/compiled/proxykit`
+- `bun run release` builds `packages/proxykit/dist/release/` with the binary, `.tar.gz`, `SHA256SUMS`, and `manifest.json`
+- `.github/workflows/proxykit-release.yml` automates the Linux release flow on `v*` tags
